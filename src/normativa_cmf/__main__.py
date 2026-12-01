@@ -4,12 +4,32 @@ import argparse
 import sys
 from pathlib import Path
 
-from normativa_cmf import ingesta
+import psycopg
+
+from normativa_cmf import config, ingesta
 
 MANIFIESTO = Path("fuentes/fuentes.csv")
 CARPETA_PDF = Path("data/pdf")
 CARPETA_MD = Path("data/md")
 COBERTURA_MINIMA = 0.99
+
+
+def salud() -> int:
+    """Conecta a DATABASE_URL y verifica que pgvector esté disponible."""
+    try:
+        with psycopg.connect(config.DATABASE_URL, connect_timeout=5) as conexion:
+            version = conexion.execute("show server_version").fetchone()[0]
+            pgvector = conexion.execute(
+                "select default_version from pg_available_extensions where name = 'vector'"
+            ).fetchone()
+    except psycopg.Error as error:
+        print(f"ERROR Postgres: {error}", file=sys.stderr)
+        return 1
+    if pgvector is None:
+        print(f"ERROR Postgres {version} responde, pero no tiene pgvector", file=sys.stderr)
+        return 1
+    print(f"Postgres {version} con pgvector {pgvector[0]} disponible: ok")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -21,7 +41,12 @@ def main(argv: list[str] | None = None) -> int:
     comandos.add_parser(
         "convertir", help="convierte con pdf2md --audit los PDF de data/pdf/ a data/md/"
     )
+    comandos.add_parser(
+        "salud", help="verifica la conexión a Postgres y que pgvector esté disponible"
+    )
     comando = parser.parse_args(argv).comando
+    if comando == "salud":
+        return salud()
 
     try:
         fuentes = ingesta.leer_manifiesto(MANIFIESTO)

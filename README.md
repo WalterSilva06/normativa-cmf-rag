@@ -6,14 +6,27 @@ Buscador de normativa pública de la CMF (Comisión para el Mercado Financiero d
 
 ## Estado
 
-En construcción. Están el manifiesto del corpus, la descarga con verificación de `sha256`, la conversión con pdf2md, la fragmentación por página y sección, la fusión RRF, la respuesta de Claude en streaming con citas y el front en Angular (`web/`): preguntar, explorador de normas, visor de páginas e historial. Faltan Postgres con pgvector (esquema, indexación y búsqueda híbrida), la API con FastAPI, la evaluación y el corpus.
+En construcción. Están el manifiesto del corpus, la descarga con verificación de `sha256`, la conversión con pdf2md, la fragmentación por página y sección, la fusión RRF, la respuesta de Claude en streaming con citas, Postgres con pgvector en Docker y el front en Angular (`web/`): preguntar, explorador de normas, visor de páginas e historial. Faltan en Postgres el esquema, la indexación y la búsqueda híbrida, la API con FastAPI, la evaluación y el corpus.
 
 ## Requisitos
 
 - Python 3.13 y [uv](https://docs.astral.sh/uv/).
 - El comando `pdf2md` en el `PATH`, para convertir los PDF.
 - Node LTS (22.22.3 o más, 24.15 o más, o 26), para el front.
+- Docker con Compose, para Postgres con pgvector.
 - Una clave de la API de Anthropic, para las respuestas de Claude: copia `.env.example` a `.env` (fuera de git), completa `ANTHROPIC_API_KEY` y corre con `uv run --env-file .env …`, porque nada carga `.env` solo.
+- `DATABASE_URL`, la conexión a Postgres: sin ella se usa la base de `docker-compose.yml`, el mismo valor de `.env.example`.
+
+## Base de datos
+
+`docker-compose.yml` levanta Postgres 17 con pgvector en `127.0.0.1:5432`, con los datos en un volumen de Docker. `docker compose ps` lo muestra `healthy` cuando acepta conexiones.
+
+```bash
+docker compose up -d
+uv run python -m normativa_cmf salud   # conecta a DATABASE_URL y verifica que pgvector esté disponible
+```
+
+`salud` sale con código 1 si no puede conectarse o si la base no tiene pgvector.
 
 ## Corpus
 
@@ -45,7 +58,7 @@ uv run ruff format --check
 uv run pytest
 ```
 
-Los tests no llaman a Claude ni descargan el modelo de embeddings.
+Los tests no llaman a Claude, no descargan el modelo de embeddings ni se conectan a Postgres.
 
 ## Front
 

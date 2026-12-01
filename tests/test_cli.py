@@ -3,6 +3,7 @@ import json
 import subprocess
 from pathlib import Path
 
+import psycopg
 import pytest
 
 from normativa_cmf import ingesta
@@ -111,3 +112,44 @@ def test_convertir_sin_pdf2md_sigue_con_la_norma_siguiente(pdfs, monkeypatch, ca
     errores = capsys.readouterr().err
     assert errores.count("no se pudo correr pdf2md") == 2
     assert "ncg_580_2026.pdf" in errores and "cir_1_2025.pdf" in errores
+
+
+class _Conexion:
+    """Conexión falsa de psycopg: cada consulta devuelve la fila siguiente."""
+
+    def __init__(self, *filas):
+        self.filas = iter(filas)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    def execute(self, _consulta):
+        return self
+
+    def fetchone(self):
+        return next(self.filas)
+
+
+# El fixture repo no trae manifiesto: salud no lo lee.
+def test_salud(repo, monkeypatch, capsys):
+    monkeypatch.setattr(psycopg, "connect", lambda *_, **__: _Conexion(("17.6",), ("0.8.1",)))
+    assert main(["salud"]) == 0
+    assert "Postgres 17.6 con pgvector 0.8.1 disponible: ok" in capsys.readouterr().out
+
+
+def test_salud_sin_pgvector(repo, monkeypatch, capsys):
+    monkeypatch.setattr(psycopg, "connect", lambda *_, **__: _Conexion(("17.6",), None))
+    assert main(["salud"]) == 1
+    assert "no tiene pgvector" in capsys.readouterr().err
+
+
+def test_salud_sin_conexion(repo, monkeypatch, capsys):
+    def rechazar(*_, **__):
+        raise psycopg.OperationalError("connection refused")
+
+    monkeypatch.setattr(psycopg, "connect", rechazar)
+    assert main(["salud"]) == 1
+    assert "ERROR Postgres: connection refused" in capsys.readouterr().err
