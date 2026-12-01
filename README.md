@@ -1,0 +1,64 @@
+# normativa-cmf-rag
+
+Buscador de normativa pública de la CMF (Comisión para el Mercado Financiero de Chile) con respuestas generadas por Claude que siempre citan la fuente: la norma y la página del PDF. Si la respuesta no está en las normas cargadas, lo dice en vez de inventarla.
+
+> Herramienta de consulta, no asesoría legal. Verifica la vigencia en cmfchile.cl.
+
+## Estado
+
+En construcción. Están el manifiesto del corpus, la descarga con verificación de `sha256`, la conversión con pdf2md, la fragmentación por página y sección, la fusión RRF, la respuesta de Claude en streaming con citas y el front en Angular (`web/`): preguntar, explorador de normas, visor de páginas e historial. Faltan Postgres con pgvector (esquema, indexación y búsqueda híbrida), la API con FastAPI, la evaluación y el corpus.
+
+## Requisitos
+
+- Python 3.13 y [uv](https://docs.astral.sh/uv/).
+- El comando `pdf2md` en el `PATH`, para convertir los PDF.
+- Node LTS (22.22.3 o más, 24.15 o más, o 26), para el front.
+- Una clave de la API de Anthropic, para las respuestas de Claude: copia `.env.example` a `.env` (fuera de git), completa `ANTHROPIC_API_KEY` y corre con `uv run --env-file .env …`, porque nada carga `.env` solo.
+
+## Corpus
+
+`fuentes/fuentes.csv` es la única lista de documentos del corpus, con las columnas `tipo,numero,anio,titulo,url,sha256,excluir`:
+
+- `tipo`: `NCG`, `CIR` u `OFC`.
+- `sha256`: el hash del PDF. Si la CMF reemplaza el archivo, `descargar` falla con un mensaje claro. Si va vacío, `descargar` informa el hash para anotarlo.
+- `excluir`: vacío, o el motivo para dejar la norma fuera (por ejemplo, PDF escaneado sin texto).
+
+Los PDF no se versionan: se descargan a `data/pdf/` y su conversión queda en `data/md/`, ambas fuera de git.
+
+```bash
+uv sync
+uv run python -m normativa_cmf descargar   # PDF del manifiesto a data/pdf/, con su sha256 verificado
+uv run python -m normativa_cmf convertir   # pdf2md --audit a data/md/, con la cobertura de cada norma
+```
+
+`convertir` sale con código 1 si alguna norma queda bajo el 99 % de cobertura: se revisa la conversión o se anota el motivo en `excluir`.
+
+## Modelo de embeddings
+
+`uv sync --group modelo` instala sentence-transformers y torch para `BAAI/bge-m3`, que descarga unos 2 GB la primera vez. Un `uv sync` sin `--group modelo` los desinstala.
+
+## Desarrollo
+
+```bash
+uv run ruff check
+uv run ruff format --check
+uv run pytest
+```
+
+Los tests no llaman a Claude ni descargan el modelo de embeddings.
+
+## Front
+
+Angular en `web/`, una SPA compilada a estáticos, con tres vistas: preguntar (la respuesta llega en streaming y se puede cancelar), las normas cargadas con su visor de páginas y el historial de las últimas 20 preguntas, guardado solo en el navegador.
+
+```bash
+cd web
+npm ci
+npm start                    # http://localhost:4200, con proxy de la API a http://localhost:8000
+npm run build                # estáticos en web/dist/web/browser/
+npm test -- --watch=false    # Vitest, sin navegador
+```
+
+## Licencia
+
+MIT, ver [LICENSE](LICENSE). Los documentos de la CMF no forman parte del repositorio.

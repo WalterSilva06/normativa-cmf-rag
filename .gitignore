@@ -1,0 +1,29 @@
+# Secretos: solo se versiona la plantilla
+.env*
+!.env.example
+
+# Corpus descargado y convertido
+data/
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+/dist/
+
+# Front
+web/node_modules/
+web/dist/
+web/.angular/
+
+# Notas de trabajo locales
+/plan.md
+
+# Editores, sistema operativo y herramientas locales
+.idea/
+.vscode/
+.claude/settings.local.json
+*.log
+.DS_Store
+Thumbs.db
