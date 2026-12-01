@@ -1,0 +1,42 @@
+<section class="tarjeta visor" aria-labelledby="titulo-visor">
+  <p><a routerLink="/normas">Todas las normas</a></p>
+  @if (error()) {
+    <p class="estado error">{{ error() }}</p>
+  } @else if (documentos() === null) {
+    <p class="estado">Cargando la norma…</p>
+  } @else if (documento(); as documento) {
+    <h2 id="titulo-visor">
+      {{ documento.tipo }} {{ documento.numero }}/{{ documento.anio }} · pág. {{ pagina() }} de
+      {{ documento.paginas }}
+    </h2>
+    <p class="titulo-norma">{{ documento.titulo }}</p>
+    <nav class="paginacion" aria-label="Páginas de la norma">
+      @if (existe() && pagina() > 1) {
+        <a [routerLink]="['/normas', documento.id, pagina() - 1]">Anterior</a>
+      }
+      @if (existe() && pagina() < documento.paginas) {
+        <a [routerLink]="['/normas', documento.id, pagina() + 1]">Siguiente</a>
+      }
+      <a [href]="documento.url + '#page=' + pagina()" target="_blank" rel="noopener">
+        Abrir el PDF oficial en esta página
+      </a>
+    </nav>
+    @if (!existe()) {
+      <p class="estado error">
+        La norma tiene {{ documento.paginas }} páginas: no hay una página {{ pagina() }}.
+      </p>
+    } @else if (imagenFallida() === imagen()) {
+      <p class="estado">La imagen de la página no está disponible.</p>
+    } @else {
+      <img
+        class="pagina"
+        [src]="imagen()"
+        [alt]="'Página ' + pagina() + ' de ' + documento.tipo + ' ' + documento.numero + '/' + documento.anio"
+        (error)="imagenFallida.set(imagen())"
+      />
+    }
+  } @else {
+    <h2 id="titulo-visor">Norma no encontrada</h2>
+    <p class="estado error">No hay una norma cargada con ese id.</p>
+  }
+</section>

@@ -1,0 +1,110 @@
+<div class="columnas">
+  <section class="consulta" aria-label="Pregunta y respuesta">
+    <form class="formulario" (submit)="enviar($event)">
+      <label for="pregunta">Tu pregunta</label>
+      <textarea
+        #campo
+        id="pregunta"
+        name="pregunta"
+        rows="3"
+        minlength="3"
+        maxlength="500"
+        required
+        aria-describedby="contador"
+        [value]="pregunta()"
+        (input)="pregunta.set(campo.value)"
+        (keydown)="alTeclear($event)"
+      ></textarea>
+      <div class="acciones">
+        <span id="contador" class="contador">{{ pregunta().length }}/500</span>
+        <span class="botones">
+          @if (ocupado()) {
+            <button type="button" class="secundario" (click)="cancelar()">Cancelar</button>
+          }
+          <button type="submit" class="principal" [disabled]="ocupado()">Preguntar</button>
+        </span>
+      </div>
+    </form>
+
+    <div class="ejemplos">
+      <p class="rotulo">Ejemplos</p>
+      <ul>
+        @for (ejemplo of ejemplos; track ejemplo) {
+          <li>
+            <button
+              type="button"
+              class="ejemplo"
+              [disabled]="ocupado()"
+              (click)="usarEjemplo(ejemplo)"
+            >
+              {{ ejemplo }}
+            </button>
+          </li>
+        }
+      </ul>
+    </div>
+
+    <div class="resultado" [attr.aria-busy]="ocupado() || null">
+      @switch (estado()) {
+        @case ('vacio') {
+          <p class="estado">Escribe una pregunta o elige un ejemplo.</p>
+        }
+        @case ('cargando') {
+          <p class="estado">Buscando en las normas cargadas…</p>
+        }
+        @case ('escribiendo') {
+          <p class="respuesta">{{ parcial() }}</p>
+          <p class="estado escribiendo">Escribiendo…</p>
+        }
+        @case ('cancelado') {
+          <p class="estado">Pregunta cancelada. Puedes editarla y volver a preguntar.</p>
+        }
+        @case ('error') {
+          <p class="estado error">{{ error() }}</p>
+        }
+        @case ('listo') {
+          @let datos = fin()!;
+          @if (datos.sin_fuente) {
+            <p class="estado sin-fuente">{{ sinFuente }}</p>
+          } @else {
+            <p class="respuesta">@for (bloque of datos.respuesta; track $index) {{{ bloque.texto }}@for (n of bloque.citas; track n) {<button type="button" class="cita" [attr.aria-pressed]="elegida() === n" [attr.aria-label]="'Ver fuente ' + n" (click)="elegida.set(n)">[{{ n }}]</button>}}</p>
+            <p class="uso">
+              {{ (datos.uso.tokens_entrada + datos.uso.tokens_salida).toLocaleString('es-CL') }}
+              tokens · US${{ datos.uso.costo_usd.toFixed(3) }}
+            </p>
+          }
+        }
+      }
+    </div>
+    <p class="solo-lector" aria-live="polite">{{ anuncio() }}</p>
+  </section>
+
+  <aside class="panel" aria-labelledby="titulo-fuente">
+    <h2 id="titulo-fuente">Fuente</h2>
+    <div aria-live="polite">
+      @if (fuente(); as f) {
+        <p class="norma">[{{ f.n }}] {{ f.norma }} · pág. {{ f.pagina }}</p>
+        <p class="titulo-norma">{{ f.titulo }}</p>
+        <blockquote class="citado"><mark>{{ f.texto_citado }}</mark></blockquote>
+        @if (imagenFallida() === f.imagen) {
+          <p class="estado">La imagen de la página no está disponible.</p>
+        } @else {
+          <img
+            class="pagina"
+            [src]="f.imagen"
+            [alt]="'Página ' + f.pagina + ' de ' + f.norma"
+            (error)="imagenFallida.set(f.imagen)"
+          />
+        }
+        <p class="enlaces">
+          <a [href]="f.url" target="_blank" rel="noopener">Abrir el PDF oficial en esta página</a>
+          <a [routerLink]="['/normas', f.documento_id, f.pagina]">Ver la página en el explorador</a>
+        </p>
+      } @else {
+        <p class="estado">
+          Elige una cita [n] de la respuesta para ver la norma y la página original.
+        </p>
+      }
+    </div>
+  </aside>
+</div>

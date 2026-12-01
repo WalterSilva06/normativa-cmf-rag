@@ -1,0 +1,6 @@
+{
+  "/preguntar": { "target": "http://localhost:8000", "secure": false },
+  "/documentos": { "target": "http://localhost:8000", "secure": false },
+  "/paginas": { "target": "http://localhost:8000", "secure": false },
+  "/salud": { "target": "http://localhost:8000", "secure": false }
+}

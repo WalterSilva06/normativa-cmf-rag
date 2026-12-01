@@ -1,0 +1,32 @@
+<section class="tarjeta" aria-labelledby="titulo-historial">
+  <div class="encabezado">
+    <h2 id="titulo-historial">Historial</h2>
+    @if (entradas().length) {
+      <button type="button" class="secundario" (click)="borrar()">Borrar historial</button>
+    }
+  </div>
+  <p class="rotulo">
+    Las últimas {{ maximo }} preguntas quedan guardadas solo en este navegador. Abrir una la
+    muestra sin volver a preguntar.
+  </p>
+  @if (!entradas().length) {
+    <p class="estado">Todavía no hay preguntas guardadas.</p>
+  } @else {
+    <ul class="lista">
+      @for (entrada of entradas(); track entrada.id) {
+        <li>
+          <a routerLink="/" [queryParams]="{ h: entrada.id }">{{ entrada.pregunta }}</a>
+          <span class="detalle">
+            {{ fecha(entrada.fecha) }} ·
+            @if (entrada.fin.sin_fuente) {
+              sin fuente
+            } @else {
+              {{ entrada.fin.fuentes.length }}
+              {{ entrada.fin.fuentes.length === 1 ? 'fuente' : 'fuentes' }}
+            }
+          </span>
+        </li>
+      }
+    </ul>
+  }
+</section>

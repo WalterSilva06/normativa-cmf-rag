@@ -1,0 +1,49 @@
+<section class="tarjeta" aria-labelledby="titulo-normas">
+  <h2 id="titulo-normas">Normas cargadas</h2>
+  <div class="filtros">
+    <label>
+      Tipo
+      <select #selector (change)="tipo.set(selector.value)">
+        <option value="">Todos</option>
+        @for (tipo of tipos; track tipo) {
+          <option [value]="tipo">{{ tipo }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      Buscar
+      <input
+        #campo
+        type="search"
+        placeholder="Número o título"
+        (input)="texto.set(campo.value)"
+      />
+    </label>
+  </div>
+
+  @if (error()) {
+    <p class="estado error">{{ error() }}</p>
+  } @else if (documentos() === null) {
+    <p class="estado">Cargando las normas…</p>
+  } @else if (!documentos()!.length) {
+    <p class="estado">Todavía no hay normas cargadas.</p>
+  } @else if (!filtradas().length) {
+    <p class="estado">Ninguna norma coincide con el filtro.</p>
+  } @else {
+    <p class="rotulo">{{ filtradas().length }} de {{ documentos()!.length }} normas</p>
+    <ul class="lista">
+      @for (documento of filtradas(); track documento.id) {
+        <li>
+          <a class="norma" [routerLink]="['/normas', documento.id, 1]">
+            {{ documento.tipo }} {{ documento.numero }}/{{ documento.anio }}
+          </a>
+          <span class="titulo-norma">{{ documento.titulo }}</span>
+          <span class="detalle">
+            {{ documento.paginas }} págs. ·
+            <a [href]="documento.url" target="_blank" rel="noopener">PDF oficial</a>
+          </span>
+        </li>
+      }
+    </ul>
+  }
+</section>
