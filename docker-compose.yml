@@ -1,0 +1,21 @@
+# Postgres 17 con pgvector para desarrollo local: docker compose up -d.
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      # Credenciales solo de desarrollo; las repiten .env.example y src/normativa_cmf/config.py.
+      POSTGRES_USER: normativa
+      POSTGRES_PASSWORD: normativa
+      POSTGRES_DB: normativa
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - datos:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U normativa -d normativa"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+volumes:
+  datos:
