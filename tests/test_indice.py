@@ -2,33 +2,14 @@ import json
 from decimal import Decimal
 from pathlib import Path
 
-import psycopg
 import pytest
 
-from normativa_cmf import config, embeddings, indice
+from normativa_cmf import indice
 from normativa_cmf.ingesta import ErrorIngesta, Fuente
 
 ESQUEMA = Path(__file__).parents[1] / "sql" / "esquema.sql"
 FUENTE = Fuente("NCG", 580, 2026, "Atención de clientes", "https://x/ncg_580_2026.pdf", "")
 MD = "<!-- page: 1 -->\n# Crédito\nEl plazo del crédito es de diez días.\n<!-- page: 2 -->\nOtra.\n"
-
-
-@pytest.fixture
-def conexion(monkeypatch):
-    """El Postgres de DATABASE_URL en un esquema propio que se descarta al terminar."""
-    try:
-        conexion = psycopg.connect(config.DATABASE_URL, connect_timeout=2)
-    except psycopg.OperationalError as error:
-        pytest.skip(f"sin Postgres en DATABASE_URL: {error}")
-    monkeypatch.setattr(embeddings, "embeber", lambda textos: [[1.0] + [0.0] * 1023] * len(textos))
-    monkeypatch.setattr(
-        embeddings, "contar_tokens", lambda textos: [len(t.split()) for t in textos]
-    )
-    with conexion, conexion.transaction(force_rollback=True):
-        conexion.execute("create schema prueba_indice")
-        conexion.execute("set local search_path to prueba_indice, public")
-        indice.aplicar_esquema(conexion, ESQUEMA)
-        yield conexion
 
 
 def _norma(raiz: Path, pdf: bytes = b"%PDF-1.7 prueba", md: str = MD) -> Path:
