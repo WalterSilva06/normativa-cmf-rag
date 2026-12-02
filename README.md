@@ -6,12 +6,12 @@ Buscador de normativa pública de la CMF (Comisión para el Mercado Financiero d
 
 ## Estado
 
-En construcción. Están el corpus (30 normas de la CMF sobre bancos, cooperativas y emisores de tarjetas frente a sus clientes, descargadas y convertidas), la descarga con verificación de `sha256`, la conversión con pdf2md, la fragmentación por página y sección, la fusión RRF, la respuesta de Claude en streaming con citas, Postgres con pgvector en Docker y el front en Angular (`web/`): preguntar, explorador de normas, visor de páginas e historial. Faltan en Postgres el esquema, la indexación y la búsqueda híbrida, la API con FastAPI y la evaluación.
+En construcción. Están el corpus (30 normas de la CMF sobre bancos, cooperativas y emisores de tarjetas frente a sus clientes, descargadas y convertidas), la descarga con verificación de `sha256`, la conversión con pdf2md, la fragmentación por página y sección, la fusión RRF, la respuesta de Claude en streaming con citas, Postgres con pgvector en Docker con el esquema y la indexación idempotente, y el front en Angular (`web/`): preguntar, explorador de normas, visor de páginas e historial. Faltan la búsqueda híbrida en Postgres, la API con FastAPI y la evaluación.
 
 ## Requisitos
 
 - Python 3.13 y [uv](https://docs.astral.sh/uv/).
-- El comando `pdf2md` en el `PATH`, para convertir los PDF.
+- El comando `pdf2md` en el `PATH`, para convertir los PDF. pdf2md es un proyecto propio sin publicar.
 - Node LTS (22.22.3 o más, 24.15 o más, o 26), para el front.
 - Docker con Compose, para Postgres con pgvector.
 - Una clave de la API de Anthropic, para las respuestas de Claude: copia `.env.example` a `.env` (fuera de git), completa `ANTHROPIC_API_KEY` y corre con `uv run --env-file .env …`, porque nada carga `.env` solo.
@@ -50,6 +50,16 @@ uv run python -m normativa_cmf convertir   # pdf2md --audit a data/md/, con la c
 
 `uv sync --group modelo` instala sentence-transformers y torch para `BAAI/bge-m3`, que descarga unos 2 GB la primera vez. Un `uv sync` sin `--group modelo` los desinstala.
 
+## Índice
+
+`indexar` aplica `sql/esquema.sql`, que solo crea lo que falta, y carga en Postgres cada norma de `data/md/` con sus fragmentos y los embeddings de bge-m3. Necesita el grupo `modelo` y la base de `docker compose up -d`.
+
+```bash
+uv run python -m normativa_cmf indexar   # por norma: los fragmentos y el más largo en tokens de bge-m3
+```
+
+Una norma cuyo PDF tiene el mismo `sha256` que la ya cargada se salta sin calcular embeddings, así que correrlo de nuevo no duplica nada; con otro `sha256`, se reemplaza en una transacción. Tras cambiar la fragmentación, `docker compose exec db psql -U normativa -c "truncate documentos cascade"` fuerza la recarga. `indexar` sale con código 1 si alguna norma falla.
+
 ## Desarrollo
 
 ```bash
@@ -58,7 +68,7 @@ uv run ruff format --check
 uv run pytest
 ```
 
-Los tests no llaman a Claude, no descargan el modelo de embeddings ni se conectan a Postgres.
+Los tests no llaman a Claude ni descargan el modelo de embeddings. Los de `tests/test_indice.py` usan el Postgres de `DATABASE_URL` en un esquema que descartan al terminar, y se saltan si no hay base.
 
 ## Front
 

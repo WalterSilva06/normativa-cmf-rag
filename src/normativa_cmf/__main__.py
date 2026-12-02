@@ -6,9 +6,10 @@ from pathlib import Path
 
 import psycopg
 
-from normativa_cmf import config, ingesta
+from normativa_cmf import config, indice, ingesta
 
 MANIFIESTO = Path("fuentes/fuentes.csv")
+ESQUEMA = Path("sql/esquema.sql")
 CARPETA_PDF = Path("data/pdf")
 CARPETA_MD = Path("data/md")
 COBERTURA_MINIMA = 0.99
@@ -32,6 +33,28 @@ def salud() -> int:
     return 0
 
 
+def indexar(fuentes: list[ingesta.Fuente]) -> int:
+    """Aplica el esquema y carga en Postgres las normas que faltan o cambiaron de PDF."""
+    fallidas = 0
+    try:
+        with psycopg.connect(config.DATABASE_URL, autocommit=True, connect_timeout=5) as conexion:
+            indice.aplicar_esquema(conexion, ESQUEMA)
+            for fuente in fuentes:
+                try:
+                    pdf = CARPETA_PDF / f"{fuente.stem}.pdf"
+                    print(indice.indexar(conexion, fuente, pdf, CARPETA_MD))
+                except ingesta.ErrorIngesta as error:
+                    print(f"ERROR {error}", file=sys.stderr)
+                    fallidas += 1
+    except psycopg.Error as error:
+        print(f"ERROR Postgres: {error}", file=sys.stderr)
+        return 1
+    except OSError as error:
+        print(f"ERROR {error}", file=sys.stderr)
+        return 1
+    return 1 if fallidas else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m normativa_cmf", description=__doc__)
     comandos = parser.add_subparsers(dest="comando", required=True)
@@ -40,6 +63,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     comandos.add_parser(
         "convertir", help="convierte con pdf2md --audit los PDF de data/pdf/ a data/md/"
+    )
+    comandos.add_parser(
+        "indexar",
+        help="aplica sql/esquema.sql y carga en Postgres las normas de data/md/ con sus embeddings",
     )
     comandos.add_parser(
         "salud", help="verifica la conexión a Postgres y que pgvector esté disponible"
@@ -56,6 +83,8 @@ def main(argv: list[str] | None = None) -> int:
     if not fuentes:
         print(f"{MANIFIESTO} no tiene normas por procesar.")
         return 0
+    if comando == "indexar":
+        return indexar(fuentes)
     fallidas = 0
     for fuente in fuentes:
         try:

@@ -6,7 +6,7 @@ from pathlib import Path
 import psycopg
 import pytest
 
-from normativa_cmf import ingesta
+from normativa_cmf import indice, ingesta
 from normativa_cmf.__main__ import main
 
 PDF = b"%PDF-1.7 prueba"
@@ -153,3 +153,43 @@ def test_salud_sin_conexion(repo, monkeypatch, capsys):
     monkeypatch.setattr(psycopg, "connect", rechazar)
     assert main(["salud"]) == 1
     assert "ERROR Postgres: connection refused" in capsys.readouterr().err
+
+
+def test_indexar_sin_conexion(repo, monkeypatch, capsys):
+    _, manifiesto = repo
+    manifiesto("NCG,580,2026,T,https://x/a.pdf,,")
+
+    def rechazar(*_, **__):
+        raise psycopg.OperationalError("connection refused")
+
+    monkeypatch.setattr(psycopg, "connect", rechazar)
+    assert main(["indexar"]) == 1
+    assert "ERROR Postgres: connection refused" in capsys.readouterr().err
+
+
+def test_indexar_sin_esquema(repo, monkeypatch, capsys):
+    _, manifiesto = repo
+    manifiesto("NCG,580,2026,T,https://x/a.pdf,,")
+    monkeypatch.setattr(psycopg, "connect", lambda *_, **__: _Conexion())
+    assert main(["indexar"]) == 1
+    assert "esquema.sql" in capsys.readouterr().err
+
+
+def test_indexar_sigue_con_la_norma_siguiente(repo, monkeypatch, capsys):
+    _, manifiesto = repo
+    manifiesto("NCG,580,2026,T,https://x/a.pdf,,", "CIR,1,2025,T,https://x/b.pdf,,")
+    monkeypatch.setattr(psycopg, "connect", lambda *_, **__: _Conexion())
+    esquemas = []
+    monkeypatch.setattr(indice, "aplicar_esquema", lambda _conexion, ruta: esquemas.append(ruta))
+
+    def indexar(_conexion, fuente, pdf, carpeta_md):
+        if fuente.tipo == "NCG":
+            raise ingesta.ErrorIngesta(f"{fuente.norma}: falla")
+        return f"{fuente.norma}: {pdf} {carpeta_md}"
+
+    monkeypatch.setattr(indice, "indexar", indexar)
+    assert main(["indexar"]) == 1
+    salida = capsys.readouterr()
+    assert esquemas == [Path("sql/esquema.sql")]
+    assert "ERROR NCG 580/2026: falla" in salida.err
+    assert f"CIR 1/2025: {Path('data/pdf/cir_1_2025.pdf')} {Path('data/md')}" in salida.out
