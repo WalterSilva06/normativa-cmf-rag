@@ -37,8 +37,31 @@ Medido el 2026-12-02 con `python -m normativa_cmf evaluar`, con la similitud cos
 | Con norma (26) | de 0,45 a 0,75 |
 | Fuera de alcance (5) | de 0,45 a 0,57 |
 
-Los dos grupos se superponen: la pregunta con norma de menor similitud (0,4498, sobre los dineros de cuentas y depósitos que caducan) queda por debajo de las 5 fuera de alcance. Ningún umbral separa los grupos, así que se elige el que no deja sin fuente ninguna pregunta con norma: **0,44**, la mayor similitud con dos decimales bajo esa pregunta. Con él, el umbral no deja sin fuente ninguna de las 5 fuera de alcance: rechazarlas queda a cargo de DeepSeek, que no encuentra en los fragmentos con qué citar. Un umbral de 0,53 dejaría sin fuente 3 de las 5, pero también esa pregunta con norma.
+Los dos grupos se superponen: la pregunta con norma de menor similitud (0,4498, sobre los dineros de cuentas y depósitos que caducan) queda por debajo de las 5 fuera de alcance. Ningún umbral separa los grupos, así que se elige el que no deja sin fuente ninguna pregunta con norma: **0,44**, la mayor similitud con dos decimales bajo esa pregunta. Con él, el umbral no deja sin fuente ninguna de las 5 fuera de alcance: rechazarlas queda a cargo de DeepSeek, que no encuentra en los fragmentos con qué citar, y las rechaza las 5 sin `thinking` (ver Respuesta). Un umbral de 0,53 dejaría sin fuente 3 de las 5, pero también esa pregunta con norma.
 
 ## Respuesta
 
-Pendiente: `python -m normativa_cmf evaluar --respuestas` necesita `DEEPSEEK_API_KEY`. Mide, sobre las mismas preguntas, la cita correcta (la respuesta cita la norma esperada, sobre las 26 con norma), el rechazo correcto (sin fuente, sobre las 5 fuera de alcance) y el costo con el precio de horario punta, con `thinking` desactivado y activado.
+Medida el 2026-12-02 con `python -m normativa_cmf evaluar --respuestas`, con `deepseek-flash` y los 8 fragmentos de la búsqueda híbrida. La cita correcta es la fracción de las 26 preguntas con norma cuya respuesta cita la norma esperada; el rechazo correcto, cuántas de las 5 fuera de alcance terminan sin fuente. El costo usa el precio de horario punta, la cota alta.
+
+| thinking | cita correcta | rechazo correcto | errores | costo total (US$) | costo por pregunta (US$) |
+|---|---|---|---|---|---|
+| desactivado | 0,85 | 5 de 5 | 0 | 0,0422 | 0,0014 |
+| activado | 0,92 | 4 de 5 | 0 | 0,0495 | 0,0016 |
+
+### Rechazo y system prompt
+
+Con la instrucción de decir que la respuesta no está en las normas cargadas, sin prohibir citar, el rechazo correcto mide 1 de 5 sin `thinking` y 0 de 5 con `thinking`, y la cita correcta 0,92 en los dos. DeepSeek dice que no está en las 5 preguntas, pero en la mayoría cita resultados para explicar de qué tratan, y una respuesta con citas tiene fuente. El system prompt pide decir solo que no está, sin citar ningún resultado: la tabla de arriba es con él.
+
+### Configuración elegida
+
+`thinking` desactivado: rechaza las 5 preguntas fuera de alcance, y cuesta US$0,0014 por pregunta contra 0,0016. Con `thinking`, la cita correcta sube a 0,92, pero una pregunta fuera de alcance termina con fuentes. El umbral queda en 0,44: el rechazo lo cumple DeepSeek, y subirlo deja sin fuente la pregunta con norma de similitud 0,4498.
+
+### Fallos de la cita
+
+La cita varía en una pregunta entre corridas: otra sin `thinking`, con el mismo system prompt, da 23 de 26 (0,88). Sus 3 fallos:
+
+- CIR 2372/2026, pág. 2, quién administra los accesos a la información de deudores: cita la CIR 2317/2022, otra versión del mismo capítulo de la RAN, que también está en el corpus.
+- NCG 539/2025, págs. 13 y 15, las causales ante el juzgado de policía local: esas páginas no están entre los 8 fragmentos (ver Fallos de la híbrida) y la respuesta dice que no está en las normas cargadas.
+- NCG 575/2026, pág. 1: la norma no está entre los 8 fragmentos y la respuesta cita la NCG 539/2025, la norma que modifica.
+
+Dos vienen de la recuperación y uno de las versiones de la RAN en el corpus, así que la meta de cita correcta de 0,9 no se persigue con un modelo más caro como `deepseek-v4-pro`: no recibiría las páginas que faltan.

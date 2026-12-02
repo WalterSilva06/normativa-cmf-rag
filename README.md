@@ -6,7 +6,7 @@ Buscador de normativa pública de la CMF (Comisión para el Mercado Financiero d
 
 ## Estado
 
-En construcción. Están el corpus (30 normas de la CMF sobre bancos, cooperativas y emisores de tarjetas frente a sus clientes, descargadas y convertidas), la descarga con verificación de `sha256`, la conversión con pdf2md, la fragmentación por página y sección, la respuesta de DeepSeek en streaming con citas, Postgres con pgvector en Docker con el esquema y la indexación idempotente, la búsqueda híbrida (vectores y texto completo fusionados por RRF) con la evaluación de la recuperación y el umbral de sin fuente calibrado, la API con FastAPI y el front en Angular (`web/`): preguntar, explorador de normas, visor de páginas e historial. Falta medir las respuestas con DeepSeek: cita correcta, rechazo correcto y costo.
+En construcción. Están el corpus (30 normas de la CMF sobre bancos, cooperativas y emisores de tarjetas frente a sus clientes, descargadas y convertidas), la descarga con verificación de `sha256`, la conversión con pdf2md, la fragmentación por página y sección, la respuesta de DeepSeek en streaming con citas, Postgres con pgvector en Docker con el esquema y la indexación idempotente, la búsqueda híbrida (vectores y texto completo fusionados por RRF) con la evaluación de la recuperación y el umbral de sin fuente calibrado, la evaluación de las respuestas de DeepSeek (cita correcta, rechazo correcto y costo), la API con FastAPI y el front en Angular (`web/`): preguntar, explorador de normas, visor de páginas e historial.
 
 ## Requisitos
 
@@ -79,6 +79,13 @@ uv run python -m normativa_cmf evaluar
 ```bash
 uv run --env-file .env python -m normativa_cmf evaluar --respuestas
 ```
+
+| thinking | cita correcta | rechazo correcto | costo por pregunta (US$) |
+|---|---|---|---|
+| desactivado | 0,85 | 5 de 5 | 0,0014 |
+| activado | 0,92 | 4 de 5 | 0,0016 |
+
+La respuesta va sin `thinking`: rechaza las 5 preguntas fuera de alcance y es la más barata.
 
 El detalle, el umbral y la configuración elegida están en [eval/RESULTADOS.md](eval/RESULTADOS.md).
 
