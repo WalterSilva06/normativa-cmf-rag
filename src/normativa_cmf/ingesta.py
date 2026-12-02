@@ -12,9 +12,12 @@ from pathlib import Path
 
 TIPOS = ("NCG", "CIR", "OFC")
 COLUMNAS = ("tipo", "numero", "anio", "titulo", "url", "sha256", "excluir")
-# shortcut: cuenta palabras y no tokens de bge-m3; a unos 1,4 tokens por palabra en español
-# dan cerca de 500 y 60 tokens. Medir con su tokenizer al indexar el corpus (fase 2).
-MAX_PALABRAS = 350
+# shortcut: cuenta palabras y no tokens de bge-m3. Medido con su tokenizer sobre las 30 normas
+# del corpus: 1,43 tokens por palabra en prosa, así que 300 palabras dan una mediana de 437
+# tokens con el contexto delante y 40 palabras, unos 57. Las tablas y cifras densas pasan de
+# 500 tokens (72 de 558 fragmentos, hasta 1.153); bge-m3 lee hasta 8.192, así que nada se
+# trunca. Contar tokens si la evaluación (fase 3) muestra que esos fragmentos recuperan peor.
+MAX_PALABRAS = 300
 SOLAPAMIENTO_PALABRAS = 40
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
