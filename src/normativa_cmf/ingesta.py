@@ -16,7 +16,9 @@ COLUMNAS = ("tipo", "numero", "anio", "titulo", "url", "sha256", "excluir")
 # del corpus: 1,43 tokens por palabra en prosa, así que 300 palabras dan una mediana de 437
 # tokens con el contexto delante y 40 palabras, unos 57. Las tablas y cifras densas pasan de
 # 500 tokens (72 de 558 fragmentos, hasta 1.153); bge-m3 lee hasta 8.192, así que nada se
-# trunca. Contar tokens si la evaluación (fase 3) muestra que esos fragmentos recuperan peor.
+# trunca. Los fallos de la híbrida en la evaluación son fragmentos de 119 a 462 tokens
+# (eval/RESULTADOS.md). Contar tokens si una pregunta cuya respuesta está en un fragmento de más
+# de 500 tokens recupera peor.
 MAX_PALABRAS = 300
 SOLAPAMIENTO_PALABRAS = 40
 

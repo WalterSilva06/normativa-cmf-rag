@@ -26,6 +26,8 @@ Fuera de los 8 resultados quedan:
 - NCG 539/2025, págs. 5, 13 y 15: los avisos por pérdida o robo y las causales ante el juzgado de policía local, descritos dentro de las tablas de campos de un archivo.
 - NCG 575/2026, pág. 1: sale antes la NCG 539/2025, la norma que modifica.
 
+Ninguno viene del largo de los fragmentos, que se cortan por palabras y no por tokens (el `shortcut` de `ingesta.py`). Medidos con el tokenizer de bge-m3 sobre el texto que se embebe, los fragmentos de esas páginas tienen de 119 a 462 tokens, y la mediana del corpus es 399,5. De los 72 fragmentos de más de 500 tokens, solo uno está en las páginas esperadas de una pregunta (NCG 484/2022, pág. 1, de 501 tokens), y esa pregunta acierta en el rango 2.
+
 ## Umbral de sin fuente
 
 Medido el 2026-12-02 con `python -m normativa_cmf evaluar`, con la similitud coseno máxima entre la pregunta y los 8 fragmentos de la búsqueda híbrida.
