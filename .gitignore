@@ -17,8 +17,10 @@ web/node_modules/
 web/dist/
 web/.angular/
 
-# Notas de trabajo locales
-/plan.md
+# Markdown del raíz: solo se versionan README y DESIGN
+/*.md
+!/README.md
+!/DESIGN.md
 
 # Editores, sistema operativo y herramientas locales
 .idea/

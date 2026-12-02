@@ -129,8 +129,10 @@ npm run build                # estáticos en web/dist/web/browser/
 npm test -- --watch=false    # Vitest, sin navegador
 ```
 
-Con la build hecha, `servir` sirve el front y la API juntos en `http://127.0.0.1:8000`.
+El proxy necesita `servir` corriendo: sin él responde 502 y la app avisa que no se pudo conectar con el servidor.
+
+Con la build hecha, `servir` sirve el front y la API juntos en `http://127.0.0.1:8000`. El sistema visual (colores, tipografía, componentes y movimiento) está en [DESIGN.md](DESIGN.md).
 
 ## Licencia
 
-MIT, ver [LICENSE](LICENSE). Los documentos de la CMF no forman parte del repositorio.
+MIT, ver [LICENSE](LICENSE). Los documentos de la CMF no forman parte del repositorio. Las fuentes de `web/src/fuentes/` (Source Serif 4 e IBM Plex Mono) van con su propia licencia, la SIL Open Font License 1.1 (`OFL-*.txt` en esa carpeta).

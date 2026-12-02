@@ -1,16 +1,26 @@
-import { Component } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { IsActiveMatchOptions, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Api } from './servicios/api';
 
 @Component({
   selector: 'app-root',
   imports: [RouterOutlet, RouterLink, RouterLinkActive],
   template: `
     <header class="cabecera">
-      <h1>Normativa CMF</h1>
-      <p>
-        Preguntas sobre normas de la Comisión para el Mercado Financiero, con la norma y la página
-        de cada afirmación.
-      </p>
+      <div class="membrete">
+        <div>
+          <h1>Normativa CMF</h1>
+          <p>
+            Preguntas sobre normas de la Comisión para el Mercado Financiero, con la norma y la
+            página de cada afirmación.
+          </p>
+        </div>
+        @if (normas() !== null) {
+          <p class="conteo">
+            {{ normas() }} {{ normas() === 1 ? 'norma cargada' : 'normas cargadas' }}
+          </p>
+        }
+      </div>
       <nav class="navegacion" aria-label="Secciones">
         <a
           routerLink="/"
@@ -39,4 +49,15 @@ export class App {
     fragment: 'ignored',
     matrixParams: 'ignored',
   };
+  protected readonly normas = signal<number | null>(null);
+
+  constructor() {
+    // Sin conteo si /documentos falla: cada vista muestra su propio error.
+    inject(Api)
+      .listarDocumentos()
+      .then(
+        (documentos) => this.normas.set(documentos.length),
+        () => undefined,
+      );
+  }
 }
