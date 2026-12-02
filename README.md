@@ -108,7 +108,7 @@ uv run ruff format --check
 uv run pytest
 ```
 
-Los tests no llaman a DeepSeek ni descargan el modelo de embeddings. Los de `tests/test_indice.py`, los de `buscar` en `tests/test_busqueda.py` y los de `/documentos`, `/paginas` y `/salud` con base en `tests/test_api.py` usan el Postgres de `DATABASE_URL` en un esquema que descartan al terminar, y se saltan si no hay base.
+Los tests no llaman a DeepSeek ni descargan el modelo de embeddings. Los de `tests/test_indice.py`, los de `buscar` en `tests/test_busqueda.py` y los de `/documentos`, `/paginas` y `/salud` con base en `tests/test_api.py` usan el Postgres de `DATABASE_URL` en un esquema que descartan al terminar, y se saltan si no hay base. En CI, donde el job `pruebas` levanta `pgvector/pgvector:pg17` como servicio, fallan en vez de saltarse.
 
 ## Front
 

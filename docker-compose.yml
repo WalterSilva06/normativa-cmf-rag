@@ -3,7 +3,8 @@ services:
   db:
     image: pgvector/pgvector:pg17
     environment:
-      # Credenciales solo de desarrollo; las repiten .env.example y src/normativa_cmf/config.py.
+      # Credenciales solo de desarrollo; las repiten .env.example, src/normativa_cmf/config.py y
+      # el servicio de .github/workflows/ci.yml.
       POSTGRES_USER: normativa
       POSTGRES_PASSWORD: normativa
       POSTGRES_DB: normativa
