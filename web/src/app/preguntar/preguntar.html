@@ -24,11 +24,14 @@
           <button type="submit" class="principal" [disabled]="ocupado()">Preguntar</button>
         </span>
       </div>
+      @if (estado() === 'cargando') {
+        <div class="buscando" aria-hidden="true"></div>
+      }
     </form>
 
     <div class="ejemplos">
-      <p class="rotulo">Ejemplos</p>
-      <ul>
+      <p id="rotulo-ejemplos" class="rotulo">Ejemplos</p>
+      <ol aria-labelledby="rotulo-ejemplos">
         @for (ejemplo of ejemplos; track ejemplo) {
           <li>
             <button
@@ -37,23 +40,27 @@
               [disabled]="ocupado()"
               (click)="usarEjemplo(ejemplo)"
             >
-              {{ ejemplo }}
+              <span class="indice" aria-hidden="true">{{ $index + 1 }}</span>
+              <span>{{ ejemplo }}</span>
             </button>
           </li>
         }
-      </ul>
+      </ol>
     </div>
 
     <div class="resultado" [attr.aria-busy]="ocupado() || null">
       @switch (estado()) {
         @case ('vacio') {
           <p class="estado">Escribe una pregunta o elige un ejemplo.</p>
+          <p class="estado">
+            Cada afirmación lleva una cita [n] con la norma y la página del PDF oficial.
+          </p>
         }
         @case ('cargando') {
           <p class="estado">Buscando en las normas cargadas…</p>
         }
         @case ('escribiendo') {
-          <p class="respuesta">{{ parcial() }}</p>
+          <p class="respuesta en-curso">{{ parcial() }}</p>
           <p class="estado escribiendo">Escribiendo…</p>
         }
         @case ('cancelado') {
@@ -65,9 +72,10 @@
         @case ('listo') {
           @let datos = fin()!;
           @if (datos.sin_fuente) {
+            <p class="constancia">No consta</p>
             <p class="estado sin-fuente">{{ sinFuente }}</p>
           } @else {
-            <p class="respuesta">@for (bloque of datos.respuesta; track $index) {{{ bloque.texto }}@for (n of bloque.citas; track n) {<button type="button" class="cita" [attr.aria-pressed]="elegida() === n" [attr.aria-label]="'Ver fuente ' + n" (click)="elegida.set(n)">[{{ n }}]</button>}}</p>
+            <p class="respuesta">@for (bloque of datos.respuesta; track $index) {{{ bloque.texto }}@for (n of bloque.citas; track n) {<button type="button" class="cita" [attr.aria-pressed]="elegida() === n" [attr.aria-label]="'Ver fuente ' + n" (click)="elegida.set(n)"><span class="solo-lector">[</span>{{ n }}<span class="solo-lector">]</span></button>}}</p>
             <p class="uso">
               {{ (datos.uso.tokens_entrada + datos.uso.tokens_salida).toLocaleString('es-CL') }}
               tokens · US${{ datos.uso.costo_usd.toFixed(3) }}
@@ -82,25 +90,28 @@
   <aside class="panel" aria-labelledby="titulo-fuente">
     <h2 id="titulo-fuente">Fuente</h2>
     <div aria-live="polite">
-      @if (fuente(); as f) {
-        <p class="norma">[{{ f.n }}] {{ f.norma }} · pág. {{ f.pagina }}</p>
-        <p class="titulo-norma">{{ f.titulo }}</p>
-        <blockquote class="citado"><mark>{{ f.texto_citado }}</mark></blockquote>
-        @if (imagenFallida() === f.imagen) {
-          <p class="estado">La imagen de la página no está disponible.</p>
-        } @else {
-          <img
-            class="pagina"
-            [src]="f.imagen"
-            [alt]="'Página ' + f.pagina + ' de ' + f.norma"
-            (error)="imagenFallida.set(f.imagen)"
-          />
-        }
-        <p class="enlaces">
-          <a [href]="f.url" target="_blank" rel="noopener">Abrir el PDF oficial en esta página</a>
-          <a [routerLink]="['/normas', f.documento_id, f.pagina]">Ver la página en el explorador</a>
-        </p>
-      } @else {
+      <!-- track por cita: elegir otra rehace la foja y repite su animación. -->
+      @for (f of fuente() ? [fuente()!] : []; track f.n) {
+        <div class="foja">
+          <p class="norma">[{{ f.n }}] {{ f.norma }} · pág. {{ f.pagina }}</p>
+          <p class="titulo-norma">{{ f.titulo }}</p>
+          <blockquote class="citado"><mark>{{ f.texto_citado }}</mark></blockquote>
+          @if (imagenFallida() === f.imagen) {
+            <p class="estado">La imagen de la página no está disponible.</p>
+          } @else {
+            <img
+              class="pagina"
+              [src]="f.imagen"
+              [alt]="'Página ' + f.pagina + ' de ' + f.norma"
+              (error)="imagenFallida.set(f.imagen)"
+            />
+          }
+          <p class="enlaces">
+            <a [href]="f.url" target="_blank" rel="noopener">Abrir el PDF oficial en esta página</a>
+            <a [routerLink]="['/normas', f.documento_id, f.pagina]">Ver la página en el explorador</a>
+          </p>
+        </div>
+      } @empty {
         <p class="estado">
           Elige una cita [n] de la respuesta para ver la norma y la página original.
         </p>

@@ -5,26 +5,28 @@
       <button type="button" class="secundario" (click)="borrar()">Borrar historial</button>
     }
   </div>
-  <p class="rotulo">
+  <p class="nota">
     Las últimas {{ maximo }} preguntas quedan guardadas solo en este navegador. Abrir una la
     muestra sin volver a preguntar.
   </p>
   @if (!entradas().length) {
     <p class="estado">Todavía no hay preguntas guardadas.</p>
   } @else {
-    <ul class="lista">
+    <ul class="lista lista-historial">
       @for (entrada of entradas(); track entrada.id) {
+        @let fuentes = entrada.fin.fuentes.length;
         <li>
-          <a routerLink="/" [queryParams]="{ h: entrada.id }">{{ entrada.pregunta }}</a>
-          <span class="detalle">
-            {{ fecha(entrada.fecha) }} ·
-            @if (entrada.fin.sin_fuente) {
-              sin fuente
-            } @else {
-              {{ entrada.fin.fuentes.length }}
-              {{ entrada.fin.fuentes.length === 1 ? 'fuente' : 'fuentes' }}
-            }
-          </span>
+          <span class="fecha">{{ fecha(entrada.fecha) }}</span>
+          <a class="pregunta" routerLink="/" [queryParams]="{ h: entrada.id }">{{
+            entrada.pregunta
+          }}</a>
+          @if (entrada.fin.sin_fuente) {
+            <span class="constancia">No consta</span>
+          } @else {
+            <span class="constancia">
+              Consta · {{ fuentes }} {{ fuentes === 1 ? 'fuente' : 'fuentes' }}
+            </span>
+          }
         </li>
       }
     </ul>

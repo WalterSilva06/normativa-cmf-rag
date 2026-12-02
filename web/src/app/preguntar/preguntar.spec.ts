@@ -79,6 +79,21 @@ describe('Preguntar', () => {
     expect(entrada.fin).toEqual(FIN);
   });
 
+  it('sin fuente muestra el rótulo «No consta» junto al aviso', async () => {
+    const { fixture, elemento } = montar(async function* () {
+      yield { tipo: 'fin', fin: { ...FIN, respuesta: [], fuentes: [], sin_fuente: true } };
+    });
+    await fixture.whenStable();
+    elemento.querySelector<HTMLButtonElement>('.ejemplo')!.click();
+    await vi.waitFor(() =>
+      expect(elemento.querySelector('.constancia')?.textContent?.trim()).toBe('No consta'),
+    );
+    expect(elemento.querySelector('.sin-fuente')?.textContent).toContain(
+      'No está en las normas cargadas.',
+    );
+    expect(elemento.querySelector('.respuesta')).toBeNull();
+  });
+
   it('una entrada del historial se muestra sin llamar a la API', async () => {
     const preguntar = vi.fn();
     const { fixture, elemento } = montar(preguntar);

@@ -5,10 +5,11 @@ import { Historial } from '../servicios/historial';
 
 type Estado = 'vacio' | 'cargando' | 'escribiendo' | 'listo' | 'cancelado' | 'error';
 
+// Preguntas de eval/preguntas.jsonl con norma: evaluar mide que su norma se recupere y se cite.
 export const EJEMPLOS = [
-  '¿Qué plazo tiene un banco para responder un reclamo?',
-  '¿Qué información debe entregar un banco antes de contratar un crédito?',
-  '¿Cómo debe informar un banco un cambio en sus comisiones?',
+  '¿Qué se entiende por un servicio inherente a una operación de crédito para efectos de los cobros?',
+  '¿Puede abrir una cuenta corriente en un banco chileno una persona que no vive ni tiene domicilio en Chile?',
+  '¿Qué ley le encargó a la CMF definir cómo se calcula el pago mínimo de las tarjetas de crédito?',
 ];
 const SIN_FUENTE = 'No está en las normas cargadas. Prueba con otras palabras o revisa cmfchile.cl.';
 
