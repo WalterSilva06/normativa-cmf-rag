@@ -6,7 +6,7 @@ Buscador de normativa pública de la CMF (Comisión para el Mercado Financiero d
 
 ## Estado
 
-En construcción. Están el corpus (30 normas de la CMF sobre bancos, cooperativas y emisores de tarjetas frente a sus clientes, descargadas y convertidas), la descarga con verificación de `sha256`, la conversión con pdf2md, la fragmentación por página y sección, la fusión RRF, la respuesta de Claude en streaming con citas, Postgres con pgvector en Docker con el esquema y la indexación idempotente, y el front en Angular (`web/`): preguntar, explorador de normas, visor de páginas e historial. Faltan la búsqueda híbrida en Postgres, la API con FastAPI y la evaluación.
+En construcción. Están el corpus (30 normas de la CMF sobre bancos, cooperativas y emisores de tarjetas frente a sus clientes, descargadas y convertidas), la descarga con verificación de `sha256`, la conversión con pdf2md, la fragmentación por página y sección, la respuesta de Claude en streaming con citas, Postgres con pgvector en Docker con el esquema y la indexación idempotente, la búsqueda híbrida (vectores y texto completo fusionados por RRF) con la evaluación de la recuperación, y el front en Angular (`web/`): preguntar, explorador de normas, visor de páginas e historial. Faltan la API con FastAPI y la evaluación de las respuestas.
 
 ## Requisitos
 
@@ -60,6 +60,22 @@ uv run python -m normativa_cmf indexar   # por norma: los fragmentos y el más l
 
 Una norma cuyo PDF tiene el mismo `sha256` que la ya cargada se salta sin calcular embeddings, así que correrlo de nuevo no duplica nada; con otro `sha256`, se reemplaza en una transacción. Tras cambiar la fragmentación, `docker compose exec db psql -U normativa -c "truncate documentos cascade"` fuerza la recarga. `indexar` sale con código 1 si alguna norma falla.
 
+## Evaluación
+
+`eval/preguntas.jsonl` tiene las preguntas de prueba, una por línea: `pregunta`, la `norma` y las `paginas` donde está la respuesta, o `"norma": null` y `"paginas": []` si la pregunta está fuera del corpus. `evaluar` busca cada pregunta con vectores, con texto completo y con la híbrida, y mide recall@5 y MRR. Necesita el grupo `modelo` y el índice cargado.
+
+```bash
+uv run python -m normativa_cmf evaluar
+```
+
+| Búsqueda | recall@5 | MRR (top 8) |
+|---|---|---|
+| vector | 0,81 | 0,60 |
+| texto | 0,77 | 0,57 |
+| hibrida | 0,85 | 0,65 |
+
+El detalle y la configuración elegida están en [eval/RESULTADOS.md](eval/RESULTADOS.md).
+
 ## Desarrollo
 
 ```bash
@@ -68,7 +84,7 @@ uv run ruff format --check
 uv run pytest
 ```
 
-Los tests no llaman a Claude ni descargan el modelo de embeddings. Los de `tests/test_indice.py` usan el Postgres de `DATABASE_URL` en un esquema que descartan al terminar, y se saltan si no hay base.
+Los tests no llaman a Claude ni descargan el modelo de embeddings. Los de `tests/test_indice.py` y los de `buscar` en `tests/test_busqueda.py` usan el Postgres de `DATABASE_URL` en un esquema que descartan al terminar, y se saltan si no hay base.
 
 ## Front
 

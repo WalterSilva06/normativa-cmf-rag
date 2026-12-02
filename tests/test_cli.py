@@ -6,7 +6,7 @@ from pathlib import Path
 import psycopg
 import pytest
 
-from normativa_cmf import indice, ingesta
+from normativa_cmf import busqueda, embeddings, indice, ingesta
 from normativa_cmf.__main__ import main
 
 PDF = b"%PDF-1.7 prueba"
@@ -193,3 +193,89 @@ def test_indexar_sigue_con_la_norma_siguiente(repo, monkeypatch, capsys):
     assert esquemas == [Path("sql/esquema.sql")]
     assert "ERROR NCG 580/2026: falla" in salida.err
     assert f"CIR 1/2025: {Path('data/pdf/cir_1_2025.pdf')} {Path('data/md')}" in salida.out
+
+
+def _resultado(norma, pagina):
+    return busqueda.Resultado(1, norma, "T", pagina, "texto", "https://x/a.pdf", 0.5)
+
+
+def _preguntas(raiz, *preguntas):
+    (raiz / "eval").mkdir()
+    (raiz / "eval" / "preguntas.jsonl").write_text(
+        "".join(json.dumps(p, ensure_ascii=False) + "\n" for p in preguntas), encoding="utf-8"
+    )
+
+
+def test_evaluar_mide_recall_y_mrr_por_modo(repo, monkeypatch, capsys):
+    raiz, manifiesto = repo
+    manifiesto("NCG,580,2026,T,https://x/a.pdf,,", "CIR,1,2025,T,https://x/b.pdf,,")
+    _preguntas(
+        raiz,
+        {"pregunta": "uno", "norma": "NCG 580/2026", "paginas": [3]},
+        {"pregunta": "dos", "norma": "NCG 580/2026", "paginas": [5, 6]},
+        {"pregunta": "fuera", "norma": None, "paginas": []},
+    )
+    otra = _resultado("CIR 1/2025", 3)  # la página esperada, pero de otra norma
+    acierto = {"uno": _resultado("NCG 580/2026", 3), "dos": _resultado("NCG 580/2026", 6)}
+    # El rango del acierto en cada modo; None, que no aparece.
+    rangos = {
+        ("uno", "vector"): 2,
+        ("uno", "texto"): None,
+        ("uno", "hibrida"): 1,
+        ("dos", "vector"): 6,
+        ("dos", "texto"): 1,
+        ("dos", "hibrida"): 3,
+    }
+    llamadas = []
+
+    def buscar(conexion, pregunta, vector, modo):
+        llamadas.append((pregunta, modo))
+        rango = rangos[pregunta, modo]
+        return [otra] * 8 if rango is None else [otra] * (rango - 1) + [acierto[pregunta]]
+
+    monkeypatch.setattr(psycopg, "connect", lambda *_, **__: _Conexion())
+    monkeypatch.setattr(embeddings, "embeber", lambda textos: [[0.0]] * len(textos))
+    monkeypatch.setattr(busqueda, "buscar", buscar)
+    assert main(["evaluar"]) == 0
+    salida = capsys.readouterr().out
+    assert "2 preguntas con norma esperada; 1 fuera de alcance" in salida
+    # vector: recall 1/2, MRR (1/2 + 1/6) / 2; texto: 1/2 y 1/2; hibrida: 2/2 y (1 + 1/3) / 2.
+    assert "| vector | 0,50 | 0,33 |" in salida
+    assert "| texto | 0,50 | 0,50 |" in salida
+    assert "| hibrida | 1,00 | 0,67 |" in salida
+    assert {p for p, _ in llamadas} == {"uno", "dos"}
+
+
+@pytest.mark.parametrize(
+    ("linea", "mensaje"),
+    [
+        ('{"pregunta": "x", "norma": "NCG 1/2000", "paginas": [1]}', "no está en"),
+        ('{"pregunta": "x", "norma": "NCG 580/2026", "paginas": []}', "paginas"),
+        ('{"pregunta": "x", "norma": "NCG 580/2026", "paginas": ["3"]}', "paginas"),
+        ('{"pregunta": "x", "norma": "NCG 580/2026", "paginas": 3}', "paginas"),
+        ('{"pregunta": "x", "norma": "NCG 580/2026", "paginas": true}', "paginas"),
+        ('{"pregunta": "", "norma": null, "paginas": []}', "falta el texto"),
+        ('{"pregunta": "x", "norma": null}', "KeyError"),
+        ("no es json", "JSONDecodeError"),
+    ],
+)
+def test_evaluar_informa_la_linea_que_falla(repo, capsys, linea, mensaje):
+    raiz, manifiesto = repo
+    manifiesto("NCG,580,2026,T,https://x/a.pdf,,")
+    (raiz / "eval").mkdir()
+    (raiz / "eval" / "preguntas.jsonl").write_text(
+        '{"pregunta": "ok", "norma": null, "paginas": []}\n' + linea + "\n", encoding="utf-8"
+    )
+    assert main(["evaluar"]) == 1
+    error = capsys.readouterr().err
+    assert "preguntas.jsonl:2: " in error and mensaje in error
+
+
+def test_evaluar_sin_archivo_o_sin_preguntas_dentro(repo, capsys):
+    raiz, manifiesto = repo
+    manifiesto("NCG,580,2026,T,https://x/a.pdf,,")
+    assert main(["evaluar"]) == 1
+    assert "preguntas.jsonl" in capsys.readouterr().err
+    _preguntas(raiz, {"pregunta": "fuera", "norma": None, "paginas": []})
+    assert main(["evaluar"]) == 1
+    assert "no tiene preguntas con norma esperada" in capsys.readouterr().err
