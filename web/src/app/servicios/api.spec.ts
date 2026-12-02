@@ -112,7 +112,7 @@ describe('Api.preguntar', () => {
     );
   });
 
-  it('traduce el 422 y la falta de conexión a textos para mostrar', async () => {
+  it('traduce el 422, la falta de conexión y el 502 del proxy a textos para mostrar', async () => {
     const fetchFalso = vi.spyOn(globalThis, 'fetch');
     fetchFalso.mockResolvedValueOnce(new Response('{"detail":[]}', { status: 422 }));
     await expect(juntar(api.preguntar('¿?', new AbortController().signal))).rejects.toThrow(
@@ -121,6 +121,14 @@ describe('Api.preguntar', () => {
     fetchFalso.mockRejectedValueOnce(new TypeError('Failed to fetch'));
     await expect(juntar(api.preguntar('¿Qué plazo hay?', new AbortController().signal))).rejects.toThrow(
       'No se pudo conectar con el servidor.',
+    );
+    fetchFalso.mockResolvedValueOnce(new Response('', { status: 502 }));
+    await expect(juntar(api.preguntar('¿Qué plazo hay?', new AbortController().signal))).rejects.toThrow(
+      'No se pudo conectar con el servidor.',
+    );
+    fetchFalso.mockResolvedValueOnce(new Response('', { status: 504 }));
+    await expect(juntar(api.preguntar('¿Qué plazo hay?', new AbortController().signal))).rejects.toThrow(
+      'El servidor respondió con el error 504.',
     );
   });
 

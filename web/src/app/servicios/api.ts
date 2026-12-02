@@ -148,7 +148,10 @@ async function pedir(url: string, opciones?: RequestInit): Promise<Response> {
         ? 'La pregunta debe tener entre 3 y 500 caracteres.'
         : typeof datos.detail === 'string'
           ? datos.detail
-          : `El servidor respondió con el error ${respuesta.status}.`,
+          : // 502 lo da el proxy de ng serve cuando no alcanza la API: servir no corre.
+            respuesta.status === 502
+            ? 'No se pudo conectar con el servidor.'
+            : `El servidor respondió con el error ${respuesta.status}.`,
     );
   }
   return respuesta;
