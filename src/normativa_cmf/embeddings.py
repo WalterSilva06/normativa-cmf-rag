@@ -17,3 +17,8 @@ def _modelo():
 def embeber(textos: list[str]) -> list[list[float]]:
     """Un vector normalizado de DIMENSIONES por texto, listo para la distancia coseno."""
     return _modelo().encode(textos, normalize_embeddings=True).tolist()
+
+
+def contar_tokens(textos: list[str]) -> list[int]:
+    """Los tokens de bge-m3 de cada texto, con los especiales: lo que el modelo lee de cada uno."""
+    return [len(ids) for ids in _modelo().tokenizer(textos)["input_ids"]]
