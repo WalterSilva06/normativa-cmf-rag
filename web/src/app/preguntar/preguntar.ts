@@ -44,7 +44,7 @@ export default class Preguntar implements OnInit {
   );
 
   constructor() {
-    // Salir de la vista corta la pregunta en curso: Claude deja de generar tokens.
+    // Salir de la vista corta la pregunta en curso: DeepSeek deja de generar tokens.
     inject(DestroyRef).onDestroy(() => this.controlador?.abort());
   }
 

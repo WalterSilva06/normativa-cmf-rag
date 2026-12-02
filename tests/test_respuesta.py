@@ -1,8 +1,10 @@
 import asyncio
 from types import SimpleNamespace as NS
 
+import anthropic
 import pytest
 
+from normativa_cmf import config
 from normativa_cmf.busqueda import Resultado
 from normativa_cmf.respuesta import ErrorRespuesta, responder
 
@@ -20,24 +22,37 @@ SIN_FUENTE = {
     "sin_fuente": True,
     "uso": {"tokens_entrada": 0, "tokens_salida": 0, "costo_usd": 0.0},
 }
+FUENTE_CIR = {
+    "n": 1,
+    "documento_id": 9,
+    "norma": "CIR 2000/2025",
+    "titulo": "Reclamos",
+    "pagina": 1,
+    "texto_citado": "Plazo de diez días.",
+    "url": f"{URL_CIR}#page=1",
+    "imagen": "/paginas/9/1.png",
+}
 
 
 class ClienteFalso:
-    """Imita client.beta.messages.stream: entrega un stream grabado (los textos y después el
-    mensaje final), guarda cada pedido y anota si el stream se cerró."""
+    """Imita client.messages.stream: entrega un stream grabado (los textos y después el mensaje
+    final), o lanza `error` al abrirlo; guarda cada pedido y anota si el stream se cerró."""
 
-    def __init__(self, mensaje, textos=()):
+    def __init__(self, mensaje, textos=(), error=None):
         self.mensaje = mensaje
         self.textos = textos
+        self.error = error
         self.pedidos = []
         self.cerrado = False
-        self.beta = NS(messages=NS(stream=self._stream))
+        self.messages = NS(stream=self._stream)
 
     def _stream(self, **pedido):
         self.pedidos.append(pedido)
         return self
 
     async def __aenter__(self):
+        if self.error:
+            raise self.error
         return NS(text_stream=self._text_stream(), get_final_message=self._final)
 
     async def __aexit__(self, *excepcion):
@@ -71,158 +86,164 @@ def _fin(cliente, **opciones):
     return datos
 
 
-def _cita(indice, inicio, fin, texto):
+def _mensaje(*textos, stop_reason="end_turn", cache=None):
     return NS(
-        type="search_result_location",
-        search_result_index=indice,
-        start_block_index=inicio,
-        end_block_index=fin,
-        cited_text=texto,
-    )
-
-
-def _mensaje(content, stop_reason="end_turn", stop_details=None):
-    return NS(
-        content=content,
+        content=[NS(type="text", text=t) for t in textos],
         stop_reason=stop_reason,
-        stop_details=stop_details,
-        usage=NS(input_tokens=5000, output_tokens=800),
+        usage=NS(input_tokens=5000, output_tokens=800, cache_read_input_tokens=cache),
     )
 
 
-def test_responder_arma_el_pedido_con_un_search_result_por_fragmento():
-    cliente = ClienteFalso(_mensaje([NS(type="text", text="x", citations=[_cita(0, 0, 1, "P")])]))
-    _eventos(cliente, effort="medium")
+def test_responder_arma_el_pedido_con_los_fragmentos_numerados():
+    cliente = ClienteFalso(_mensaje("x [1]"))
+    _eventos(cliente)
     (pedido,) = cliente.pedidos
-    assert pedido["model"] == "claude-opus-5-5"
-    assert pedido["max_tokens"] == 16000
-    assert pedido["output_config"] == {"effort": "medium"}
-    assert pedido["betas"] == ["server-side-fallback-2026-07-01"]
-    assert pedido["fallbacks"] == "default"
+    assert pedido["model"] == "deepseek-flash"
+    assert pedido["max_tokens"] == 8000
+    assert pedido["thinking"] == {"type": "disabled"}
+    assert "[2]" in pedido["system"]
     assert "no está en las normas cargadas" in pedido["system"]
-    (mensaje,) = pedido["messages"]
-    assert mensaje["role"] == "user"
-    assert mensaje["content"] == [
+    assert pedido["messages"] == [
         {
-            "type": "search_result",
-            "source": f"{URL_NCG}#page=3",
-            "title": "NCG 580/2026, pág. 3",
-            "content": [{"type": "text", "text": "Primero."}, {"type": "text", "text": "Segundo."}],
-            "citations": {"enabled": True},
-        },
-        {
-            "type": "search_result",
-            "source": f"{URL_CIR}#page=1",
-            "title": "CIR 2000/2025, pág. 1",
-            "content": [{"type": "text", "text": "Plazo de diez días."}],
-            "citations": {"enabled": True},
-        },
-        {"type": "text", "text": "¿Qué plazo hay?"},
+            "role": "user",
+            "content": "Resultados de búsqueda:\n\n"
+            "[1] NCG 580/2026, pág. 3\nPrimero.\n\n  Segundo.\n\n"
+            "[2] CIR 2000/2025, pág. 1\nPlazo de diez días.\n\n"
+            "Pregunta: ¿Qué plazo hay?",
+        }
     ]
+
+
+def test_responder_con_thinking_lo_activa():
+    cliente = ClienteFalso(_mensaje("x [1]"))
+    _eventos(cliente, thinking=True)
+    assert cliente.pedidos[0]["thinking"] == {"type": "enabled"}
 
 
 def test_responder_entrega_los_deltas_en_orden_y_cierra_con_fin():
-    mensaje = _mensaje([NS(type="text", text="El plazo es de diez días.", citations=None)])
-    cliente = ClienteFalso(mensaje, textos=["El plazo", " es de", " diez días."])
+    cliente = ClienteFalso(_mensaje("El plazo es de diez días."), textos=["El plazo", " es de"])
     eventos = _eventos(cliente)
-    assert eventos[:3] == [
-        ("delta", {"texto": "El plazo"}),
-        ("delta", {"texto": " es de"}),
-        ("delta", {"texto": " diez días."}),
-    ]
-    assert [tipo for tipo, _ in eventos] == ["delta", "delta", "delta", "fin"]
+    assert eventos[:2] == [("delta", {"texto": "El plazo"}), ("delta", {"texto": " es de"})]
+    assert [tipo for tipo, _ in eventos] == ["delta", "delta", "fin"]
     assert cliente.cerrado
 
 
-def test_responder_traduce_las_citas_a_fuentes_numeradas():
-    cliente = ClienteFalso(
-        _mensaje(
-            [
-                NS(type="thinking", thinking=""),
-                NS(
-                    type="text",
-                    text="El plazo es de diez días",
-                    citations=[_cita(1, 0, 1, "Plazo")],
-                ),
-                NS(
-                    type="text",
-                    text=" y aplica a los bancos.",
-                    citations=[_cita(0, 1, 2, "Segundo."), _cita(1, 0, 1, "Plazo")],
-                ),
-                NS(type="text", text="\n", citations=None),
-            ]
-        )
-    )
-    salida = _fin(cliente)
+def test_responder_traduce_las_marcas_a_fuentes_numeradas_por_aparicion():
+    mensaje = _mensaje("El plazo es de diez días [2]", " y aplica a los bancos [1][2, 9].\n")
+    mensaje.content.insert(0, NS(type="thinking", thinking="pienso [1]"))
+    salida = _fin(ClienteFalso(mensaje))
     assert salida["sin_fuente"] is False
     assert salida["respuesta"] == [
         {"texto": "El plazo es de diez días", "citas": [1]},
-        {"texto": " y aplica a los bancos.", "citas": [2, 1]},
-        {"texto": "\n", "citas": []},
+        {"texto": " y aplica a los bancos", "citas": [2, 1]},
+        {"texto": ".\n", "citas": []},
     ]
     assert salida["fuentes"] == [
-        {
-            "n": 1,
-            "documento_id": 9,
-            "norma": "CIR 2000/2025",
-            "titulo": "Reclamos",
-            "pagina": 1,
-            "texto_citado": "Plazo",
-            "url": f"{URL_CIR}#page=1",
-            "imagen": "/paginas/9/1.png",
-        },
+        FUENTE_CIR,
         {
             "n": 2,
             "documento_id": 7,
             "norma": "NCG 580/2026",
             "titulo": "Atención de clientes",
             "pagina": 3,
-            "texto_citado": "Segundo.",
+            "texto_citado": "Primero.\n\n  Segundo.  ",
             "url": f"{URL_NCG}#page=3",
             "imagen": "/paginas/7/3.png",
         },
     ]
+
+
+def test_responder_conserva_los_saltos_de_linea_junto_a_las_marcas():
+    salida = _fin(ClienteFalso(_mensaje("A [1]\n\nB.\n\n[2] C.")))
+    assert salida["respuesta"] == [
+        {"texto": "A", "citas": [1]},
+        {"texto": "\n\nB.\n\n", "citas": [2]},
+        {"texto": " C.", "citas": []},
+    ]
+
+
+def test_responder_descarta_las_marcas_fuera_de_rango():
+    salida = _fin(ClienteFalso(_mensaje("Según la Ley [0] y el anexo [3].")))
+    assert salida["sin_fuente"] is True
+    assert salida["fuentes"] == []
+    assert salida["respuesta"] == [
+        {"texto": "Según la Ley", "citas": []},
+        {"texto": " y el anexo", "citas": []},
+        {"texto": ".", "citas": []},
+    ]
+
+
+def test_responder_calcula_el_costo_con_la_entrada_en_cache():
+    salida = _fin(ClienteFalso(_mensaje("x [2]", cache=1000)))
+    # 5000 x 0,30 + 1000 x 0,006 + 800 x 1,20 por millón.
     assert salida["uso"] == {
-        "tokens_entrada": 5000,
+        "tokens_entrada": 6000,
         "tokens_salida": 800,
-        "costo_usd": pytest.approx(0.036),
+        "costo_usd": pytest.approx(0.002466),
     }
+    assert _fin(ClienteFalso(_mensaje("x [2]")))["uso"]["costo_usd"] == pytest.approx(0.00246)
 
 
-def test_responder_bajo_el_umbral_no_llama_a_claude():
+def test_responder_bajo_el_umbral_no_llama_a_deepseek():
     cliente = ClienteFalso(None)
     for resultados, umbral in ((RESULTADOS, 0.83), ([], 0.1)):
         assert _eventos(cliente, resultados, umbral) == [("fin", SIN_FUENTE)]
     assert cliente.pedidos == []
 
 
-def test_responder_en_el_umbral_llama_a_claude():
-    cliente = ClienteFalso(_mensaje([NS(type="text", text="x", citations=[_cita(0, 0, 1, "P")])]))
+def test_responder_en_el_umbral_llama_a_deepseek():
+    cliente = ClienteFalso(_mensaje("x [1]"))
     _eventos(cliente, umbral=0.82)
     assert len(cliente.pedidos) == 1
 
 
-def test_responder_sin_citas_es_sin_fuente():
+def test_responder_sin_marcas_es_sin_fuente():
     texto = "No está en las normas cargadas."
-    cliente = ClienteFalso(_mensaje([NS(type="text", text=texto, citations=None)]))
-    salida = _fin(cliente)
+    salida = _fin(ClienteFalso(_mensaje(texto)))
     assert salida["sin_fuente"] is True
     assert salida["fuentes"] == []
     assert salida["respuesta"] == [{"texto": texto, "citas": []}]
 
 
-def test_responder_un_rechazo_final_da_error_controlado_tras_los_deltas():
-    mensaje = _mensaje([], stop_reason="refusal", stop_details=NS(category="cyber"))
+def test_responder_sin_clave_da_error_controlado(monkeypatch):
+    monkeypatch.setattr(config, "DEEPSEEK_API_KEY", "")
+    with pytest.raises(ErrorRespuesta, match="Falta DEEPSEEK_API_KEY"):
+        _eventos(None)
+
+
+@pytest.mark.parametrize(
+    ("error", "mensaje"),
+    [
+        (
+            anthropic.APIStatusError(
+                "Insufficient Balance",
+                response=NS(status_code=402, headers={}, request=None),
+                body=None,
+            ),
+            "DeepSeek respondió HTTP 402: saldo agotado.",
+        ),
+        (
+            anthropic.APIStatusError(
+                "Unauthorized", response=NS(status_code=401, headers={}, request=None), body=None
+            ),
+            "DeepSeek respondió HTTP 401.",
+        ),
+        (anthropic.APIConnectionError(request=None), "No se pudo conectar con DeepSeek."),
+    ],
+)
+def test_responder_un_error_de_la_api_da_error_controlado(error, mensaje):
+    with pytest.raises(ErrorRespuesta) as capturado:
+        _eventos(ClienteFalso(None, error=error))
+    assert str(capturado.value) == mensaje
+
+
+@pytest.mark.parametrize("stop_reason", ["refusal", "max_tokens"])
+def test_responder_una_detencion_da_error_controlado_tras_los_deltas(stop_reason):
     recibidos = []
-    with pytest.raises(ErrorRespuesta, match="stop_reason=refusal \\(categoría cyber\\)"):
-        _eventos(ClienteFalso(mensaje, textos=["El plazo"]), recibidos=recibidos)
+    cliente = ClienteFalso(_mensaje("El plazo", stop_reason=stop_reason), textos=["El plazo"])
+    with pytest.raises(ErrorRespuesta, match=f"stop_reason={stop_reason}$"):
+        _eventos(cliente, recibidos=recibidos)
     assert recibidos == [("delta", {"texto": "El plazo"})]
-
-
-def test_responder_una_respuesta_cortada_da_error_controlado():
-    mensaje = _mensaje([NS(type="text", text="El plazo", citations=None)], "max_tokens")
-    with pytest.raises(ErrorRespuesta, match="stop_reason=max_tokens$"):
-        _eventos(ClienteFalso(mensaje))
 
 
 def test_responder_cancelado_cierra_el_stream_sin_llegar_al_fin():

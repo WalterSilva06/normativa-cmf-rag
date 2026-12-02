@@ -94,12 +94,12 @@ describe('Api.preguntar', () => {
       new Response(
         cuerpo(
           'event: delta\ndata: {"texto":"El plazo"}\n\n',
-          'event: error\ndata: {"mensaje":"Claude no respondió."}\n\n',
+          'event: error\ndata: {"mensaje":"DeepSeek no respondió."}\n\n',
         ),
       ),
     );
     await expect(juntar(api.preguntar('¿Qué plazo hay?', new AbortController().signal))).rejects.toThrow(
-      'Claude no respondió.',
+      'DeepSeek no respondió.',
     );
   });
 
