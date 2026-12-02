@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 from types import SimpleNamespace as NS
 
 import anthropic
@@ -103,6 +104,7 @@ def test_responder_arma_el_pedido_con_los_fragmentos_numerados():
     assert pedido["thinking"] == {"type": "disabled"}
     assert "[2]" in pedido["system"]
     assert "no está en las normas cargadas" in pedido["system"]
+    assert "sin citar ningún resultado" in pedido["system"]
     assert pedido["messages"] == [
         {
             "role": "user",
@@ -209,6 +211,25 @@ def test_responder_sin_clave_da_error_controlado(monkeypatch):
     monkeypatch.setattr(config, "DEEPSEEK_API_KEY", "")
     with pytest.raises(ErrorRespuesta, match="Falta DEEPSEEK_API_KEY"):
         _eventos(None)
+
+
+@pytest.mark.parametrize(
+    ("error", "recibido_al_cerrar"),
+    [(None, ["delta"]), (anthropic.APIConnectionError(request=None), [])],
+)
+def test_responder_cierra_antes_del_fin_el_cliente_que_crea(monkeypatch, error, recibido_al_cerrar):
+    cliente = ClienteFalso(_mensaje("x [1]"), textos=["x"], error=error)
+    recibidos, cierres = [], []
+
+    async def close():
+        cierres.append([tipo for tipo, _ in recibidos])
+
+    cliente.close = close
+    monkeypatch.setattr(config, "DEEPSEEK_API_KEY", "k")
+    monkeypatch.setattr(anthropic, "AsyncAnthropic", lambda **_: cliente)
+    with pytest.raises(ErrorRespuesta) if error else contextlib.nullcontext():
+        _eventos(None, recibidos=recibidos)
+    assert cierres == [recibido_al_cerrar]
 
 
 @pytest.mark.parametrize(
