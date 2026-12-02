@@ -6,7 +6,7 @@ Buscador de normativa pública de la CMF (Comisión para el Mercado Financiero d
 
 ## Estado
 
-En construcción. Están el manifiesto del corpus, la descarga con verificación de `sha256`, la conversión con pdf2md, la fragmentación por página y sección, la fusión RRF, la respuesta de Claude en streaming con citas, Postgres con pgvector en Docker y el front en Angular (`web/`): preguntar, explorador de normas, visor de páginas e historial. Faltan en Postgres el esquema, la indexación y la búsqueda híbrida, la API con FastAPI, la evaluación y el corpus.
+En construcción. Están el corpus (30 normas de la CMF sobre bancos, cooperativas y emisores de tarjetas frente a sus clientes, descargadas y convertidas), la descarga con verificación de `sha256`, la conversión con pdf2md, la fragmentación por página y sección, la fusión RRF, la respuesta de Claude en streaming con citas, Postgres con pgvector en Docker y el front en Angular (`web/`): preguntar, explorador de normas, visor de páginas e historial. Faltan en Postgres el esquema, la indexación y la búsqueda híbrida, la API con FastAPI y la evaluación.
 
 ## Requisitos
 
