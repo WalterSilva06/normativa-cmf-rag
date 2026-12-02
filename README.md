@@ -1,12 +1,12 @@
 # normativa-cmf-rag
 
-Buscador de normativa pública de la CMF (Comisión para el Mercado Financiero de Chile) con respuestas generadas por Claude que siempre citan la fuente: la norma y la página del PDF. Si la respuesta no está en las normas cargadas, lo dice en vez de inventarla.
+Buscador de normativa pública de la CMF (Comisión para el Mercado Financiero de Chile) con respuestas generadas por DeepSeek que siempre citan la fuente: la norma y la página del PDF. Si la respuesta no está en las normas cargadas, lo dice en vez de inventarla.
 
 > Herramienta de consulta, no asesoría legal. Verifica la vigencia en cmfchile.cl.
 
 ## Estado
 
-En construcción. Están el corpus (30 normas de la CMF sobre bancos, cooperativas y emisores de tarjetas frente a sus clientes, descargadas y convertidas), la descarga con verificación de `sha256`, la conversión con pdf2md, la fragmentación por página y sección, la respuesta de Claude en streaming con citas, Postgres con pgvector en Docker con el esquema y la indexación idempotente, la búsqueda híbrida (vectores y texto completo fusionados por RRF) con la evaluación de la recuperación, y el front en Angular (`web/`): preguntar, explorador de normas, visor de páginas e historial. Faltan la API con FastAPI y la evaluación de las respuestas.
+En construcción. Están el corpus (30 normas de la CMF sobre bancos, cooperativas y emisores de tarjetas frente a sus clientes, descargadas y convertidas), la descarga con verificación de `sha256`, la conversión con pdf2md, la fragmentación por página y sección, la respuesta de DeepSeek en streaming con citas, Postgres con pgvector en Docker con el esquema y la indexación idempotente, la búsqueda híbrida (vectores y texto completo fusionados por RRF) con la evaluación de la recuperación y el umbral de sin fuente calibrado, la API con FastAPI y el front en Angular (`web/`): preguntar, explorador de normas, visor de páginas e historial. Falta medir las respuestas con DeepSeek: cita correcta, rechazo correcto y costo.
 
 ## Requisitos
 
@@ -14,7 +14,7 @@ En construcción. Están el corpus (30 normas de la CMF sobre bancos, cooperativ
 - El comando `pdf2md` en el `PATH`, para convertir los PDF. pdf2md es un proyecto propio sin publicar.
 - Node LTS (22.22.3 o más, 24.15 o más, o 26), para el front.
 - Docker con Compose, para Postgres con pgvector.
-- Una clave de la API de Anthropic, para las respuestas de Claude: copia `.env.example` a `.env` (fuera de git), completa `ANTHROPIC_API_KEY` y corre con `uv run --env-file .env …`, porque nada carga `.env` solo.
+- Una clave de la API de DeepSeek, para las respuestas: se saca en platform.deepseek.com/api_keys y funciona con saldo prepagado. Copia `.env.example` a `.env` (fuera de git), completa `DEEPSEEK_API_KEY` y corre con `uv run --env-file .env …`, porque nada carga `.env` solo.
 - `DATABASE_URL`, la conexión a Postgres: sin ella se usa la base de `docker-compose.yml`, el mismo valor de `.env.example`.
 
 ## Base de datos
@@ -74,7 +74,31 @@ uv run python -m normativa_cmf evaluar
 | texto | 0,77 | 0,57 |
 | hibrida | 0,85 | 0,65 |
 
-El detalle y la configuración elegida están en [eval/RESULTADOS.md](eval/RESULTADOS.md).
+`evaluar` informa también la similitud máxima de la híbrida en las preguntas con norma y en las fuera de alcance, y cuántas de cada grupo deja sin fuente `UMBRAL` (en `respuesta.py`), sin llamar a DeepSeek. Con `--respuestas` mide además la cita correcta (la respuesta cita la norma esperada), el rechazo correcto (una pregunta fuera de alcance termina sin fuente) y el costo, con `thinking` desactivado y activado. Necesita `DEEPSEEK_API_KEY` y cuesta unos centavos de dólar por corrida, así que no corre en CI.
+
+```bash
+uv run --env-file .env python -m normativa_cmf evaluar --respuestas
+```
+
+El detalle, el umbral y la configuración elegida están en [eval/RESULTADOS.md](eval/RESULTADOS.md).
+
+## API
+
+`servir` carga bge-m3 y levanta la API en `http://127.0.0.1:8000`, que sirve también el front compilado. Necesita el grupo `modelo`, el índice cargado y, para las respuestas, `DEEPSEEK_API_KEY`.
+
+```bash
+uv run --env-file .env python -m normativa_cmf servir
+```
+
+| Método y ruta | Qué hace |
+|---|---|
+| `POST /preguntar` | `{"pregunta": "…"}` de 3 a 500 caracteres (422 si no). Responde `text/event-stream` con eventos `delta` (`{"texto"}`, el texto a medida que llega), `fin` (`respuesta`, `fuentes`, `sin_fuente` y `uso` con tokens y costo en US$) y `error` (`{"mensaje"}`). Si ningún fragmento llega al umbral, solo `fin` sin fuente, sin llamar a DeepSeek |
+| `GET /documentos` | Las normas cargadas: `id`, `tipo`, `numero`, `anio`, `titulo`, `url` y `paginas` |
+| `GET /paginas/{id}/{pagina}.png` | La imagen de la página que generó pdf2md en `data/md/`; 404 si no existe |
+| `GET /salud` | Si la base responde, si bge-m3 está cargado y cuántas normas hay; 503 sin base |
+| Cualquier otra ruta `GET` | Los estáticos de `web/dist/web/browser/`; una ruta que no es archivo devuelve `index.html`, para que un enlace directo como `/normas/12/3` cargue la app |
+
+La respuesta usa `deepseek-flash` con el SDK `anthropic` en la URL compatible de DeepSeek, con `thinking` desactivado. Los 8 fragmentos de la búsqueda van numerados en el mensaje y la respuesta los cita con `[n]`: cada número válido pasa a ser una fuente, numerada por orden de aparición, y uno fuera de rango se descarta. El costo se calcula con el precio de horario punta de DeepSeek, la cota alta.
 
 ## Desarrollo
 
@@ -84,7 +108,7 @@ uv run ruff format --check
 uv run pytest
 ```
 
-Los tests no llaman a Claude ni descargan el modelo de embeddings. Los de `tests/test_indice.py` y los de `buscar` en `tests/test_busqueda.py` usan el Postgres de `DATABASE_URL` en un esquema que descartan al terminar, y se saltan si no hay base.
+Los tests no llaman a DeepSeek ni descargan el modelo de embeddings. Los de `tests/test_indice.py`, los de `buscar` en `tests/test_busqueda.py` y los de `/documentos`, `/paginas` y `/salud` con base en `tests/test_api.py` usan el Postgres de `DATABASE_URL` en un esquema que descartan al terminar, y se saltan si no hay base.
 
 ## Front
 
@@ -97,6 +121,8 @@ npm start                    # http://localhost:4200, con proxy de la API a http
 npm run build                # estáticos en web/dist/web/browser/
 npm test -- --watch=false    # Vitest, sin navegador
 ```
+
+Con la build hecha, `servir` sirve el front y la API juntos en `http://127.0.0.1:8000`.
 
 ## Licencia
 

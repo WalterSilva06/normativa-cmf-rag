@@ -25,3 +25,18 @@ Fuera de los 8 resultados quedan:
 - NCG 462/2021, pág. 2: la periodicidad del archivo de portabilidad financiera.
 - NCG 539/2025, págs. 5, 13 y 15: los avisos por pérdida o robo y las causales ante el juzgado de policía local, descritos dentro de las tablas de campos de un archivo.
 - NCG 575/2026, pág. 1: sale antes la NCG 539/2025, la norma que modifica.
+
+## Umbral de sin fuente
+
+Medido el 2026-12-02 con `python -m normativa_cmf evaluar`, con la similitud coseno máxima entre la pregunta y los 8 fragmentos de la búsqueda híbrida.
+
+| Preguntas | Similitud máxima |
+|---|---|
+| Con norma (26) | de 0,45 a 0,75 |
+| Fuera de alcance (5) | de 0,45 a 0,57 |
+
+Los dos grupos se superponen: la pregunta con norma de menor similitud (0,4498, sobre los dineros de cuentas y depósitos que caducan) queda por debajo de las 5 fuera de alcance. Ningún umbral separa los grupos, así que se elige el que no deja sin fuente ninguna pregunta con norma: **0,44**, la mayor similitud con dos decimales bajo esa pregunta. Con él, el umbral no deja sin fuente ninguna de las 5 fuera de alcance: rechazarlas queda a cargo de DeepSeek, que no encuentra en los fragmentos con qué citar. Un umbral de 0,53 dejaría sin fuente 3 de las 5, pero también esa pregunta con norma.
+
+## Respuesta
+
+Pendiente: `python -m normativa_cmf evaluar --respuestas` necesita `DEEPSEEK_API_KEY`. Mide, sobre las mismas preguntas, la cita correcta (la respuesta cita la norma esperada, sobre las 26 con norma), el rechazo correcto (sin fuente, sobre las 5 fuera de alcance) y el costo con el precio de horario punta, con `thinking` desactivado y activado.

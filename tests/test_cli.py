@@ -6,7 +6,7 @@ from pathlib import Path
 import psycopg
 import pytest
 
-from normativa_cmf import busqueda, embeddings, indice, ingesta
+from normativa_cmf import busqueda, config, embeddings, indice, ingesta, respuesta
 from normativa_cmf.__main__ import main
 
 PDF = b"%PDF-1.7 prueba"
@@ -195,8 +195,8 @@ def test_indexar_sigue_con_la_norma_siguiente(repo, monkeypatch, capsys):
     assert f"CIR 1/2025: {Path('data/pdf/cir_1_2025.pdf')} {Path('data/md')}" in salida.out
 
 
-def _resultado(norma, pagina):
-    return busqueda.Resultado(1, norma, "T", pagina, "texto", "https://x/a.pdf", 0.5)
+def _resultado(norma, pagina, similitud=0.5):
+    return busqueda.Resultado(1, norma, "T", pagina, "texto", "https://x/a.pdf", similitud)
 
 
 def _preguntas(raiz, *preguntas):
@@ -230,7 +230,7 @@ def test_evaluar_mide_recall_y_mrr_por_modo(repo, monkeypatch, capsys):
 
     def buscar(conexion, pregunta, vector, modo):
         llamadas.append((pregunta, modo))
-        rango = rangos[pregunta, modo]
+        rango = rangos.get((pregunta, modo))
         return [otra] * 8 if rango is None else [otra] * (rango - 1) + [acierto[pregunta]]
 
     monkeypatch.setattr(psycopg, "connect", lambda *_, **__: _Conexion())
@@ -243,7 +243,9 @@ def test_evaluar_mide_recall_y_mrr_por_modo(repo, monkeypatch, capsys):
     assert "| vector | 0,50 | 0,33 |" in salida
     assert "| texto | 0,50 | 0,50 |" in salida
     assert "| hibrida | 1,00 | 0,67 |" in salida
-    assert {p for p, _ in llamadas} == {"uno", "dos"}
+    # La pregunta fuera de alcance solo se busca con la híbrida, para el umbral.
+    assert sorted(m for p, m in llamadas if p == "fuera") == ["hibrida"]
+    assert len(llamadas) == 7
 
 
 @pytest.mark.parametrize(
@@ -279,3 +281,114 @@ def test_evaluar_sin_archivo_o_sin_preguntas_dentro(repo, capsys):
     _preguntas(raiz, {"pregunta": "fuera", "norma": None, "paginas": []})
     assert main(["evaluar"]) == 1
     assert "no tiene preguntas con norma esperada" in capsys.readouterr().err
+
+
+def _evaluar_con(raiz, manifiesto, monkeypatch, similitudes):
+    """Prepara evaluar con una pregunta por entrada de `similitudes` ({pregunta: (norma,
+    similitud)}): la híbrida devuelve un resultado de esa norma, en la página 1, con esa
+    similitud."""
+    manifiesto("NCG,580,2026,T,https://x/a.pdf,,")
+    _preguntas(
+        raiz,
+        *(
+            {"pregunta": p, "norma": n, "paginas": [1] if n else []}
+            for p, (n, _) in similitudes.items()
+        ),
+    )
+    monkeypatch.setattr(psycopg, "connect", lambda *_, **__: _Conexion())
+    monkeypatch.setattr(embeddings, "embeber", lambda textos: [[0.0]] * len(textos))
+
+    def buscar(conexion, pregunta, vector, modo):
+        norma, similitud = similitudes[pregunta]
+        return [_resultado(norma or "NCG 580/2026", 1, similitud)]
+
+    monkeypatch.setattr(busqueda, "buscar", buscar)
+
+
+def test_evaluar_informa_la_similitud_contra_el_umbral(repo, monkeypatch, capsys):
+    raiz, manifiesto = repo
+    similitudes = {
+        "uno": ("NCG 580/2026", 0.71),
+        "dos": ("NCG 580/2026", 0.45),
+        "fuera": (None, 0.38),
+        "lejos": (None, 0.52),
+    }
+    _evaluar_con(raiz, manifiesto, monkeypatch, similitudes)
+    monkeypatch.setattr(respuesta, "UMBRAL", 0.5)
+    assert main(["evaluar"]) == 0
+    salida = capsys.readouterr().out
+    assert (
+        "Similitud máxima de la híbrida: con norma, de 0,45 a 0,71; fuera de alcance, de 0,38 a "
+        "0,52.\nUmbral 0,50: deja sin fuente, sin llamar a DeepSeek, 1 de 2 fuera de alcance y "
+        "1 de 2 con norma." in salida
+    )
+    assert "| thinking |" not in salida
+
+
+def test_evaluar_respuestas_sin_clave_no_busca(repo, monkeypatch, capsys):
+    raiz, manifiesto = repo
+    _evaluar_con(raiz, manifiesto, monkeypatch, {"uno": ("NCG 580/2026", 0.7)})
+    monkeypatch.setattr(config, "DEEPSEEK_API_KEY", "")
+    monkeypatch.setattr(embeddings, "embeber", lambda textos: pytest.fail("embebió"))
+    assert main(["evaluar", "--respuestas"]) == 1
+    assert "necesita DEEPSEEK_API_KEY" in capsys.readouterr().err
+
+
+def test_evaluar_respuestas_mide_citas_rechazos_y_costo(repo, monkeypatch, capsys):
+    raiz, manifiesto = repo
+    similitudes = {
+        "cita": ("NCG 580/2026", 0.7),
+        "otra": ("NCG 580/2026", 0.7),
+        "falla": ("NCG 580/2026", 0.7),
+        "fuera": (None, 0.3),
+    }
+    _evaluar_con(raiz, manifiesto, monkeypatch, similitudes)
+    monkeypatch.setattr(config, "DEEPSEEK_API_KEY", "k")
+    pedidos = []
+
+    async def responder(pregunta, resultados, umbral, thinking):
+        pedidos.append((pregunta, thinking))
+        if pregunta == "falla" and thinking:
+            raise respuesta.ErrorRespuesta("DeepSeek respondió HTTP 402: saldo agotado.")
+        yield "delta", {"texto": "x"}
+        # Con thinking, "otra" cita la norma esperada; sin thinking, otra norma.
+        norma = "CIR 1/2025" if pregunta == "otra" and not thinking else "NCG 580/2026"
+        fuentes = [] if pregunta == "fuera" else [{"norma": norma}]
+        costo = 0.004 if thinking else 0.002
+        uso = {"tokens_entrada": 1, "tokens_salida": 1, "costo_usd": costo}
+        yield "fin", {"fuentes": fuentes, "sin_fuente": not fuentes, "uso": uso}
+
+    monkeypatch.setattr(respuesta, "responder", responder)
+    assert main(["evaluar", "--respuestas"]) == 0
+    salida = capsys.readouterr()
+    # Sin thinking: 2 de 3 citan la norma, 4 preguntas a 0,002. Con thinking: 2 de 3 (falla da
+    # error), 3 preguntas a 0,004 entre 4.
+    assert "| desactivado | 0,67 | 1 de 1 | 0 | 0,0080 | 0,0020 |" in salida.out
+    assert "| activado | 0,67 | 1 de 1 | 1 | 0,0120 | 0,0030 |" in salida.out
+    assert "ERROR 'falla': DeepSeek respondió HTTP 402: saldo agotado." in salida.err
+    assert len(pedidos) == 8
+
+
+def test_servir_carga_el_modelo_y_levanta_la_api(repo, monkeypatch):
+    import uvicorn
+
+    from normativa_cmf.api import app
+
+    embebidos, corridas = [], []
+    monkeypatch.setattr(embeddings, "embeber", lambda textos: embebidos.append(textos))
+    monkeypatch.setattr(uvicorn, "run", lambda *args, **kwargs: corridas.append((args, kwargs)))
+    assert main(["servir"]) == 0
+    assert len(embebidos) == 1
+    assert corridas == [((app,), {"host": "127.0.0.1", "port": 8000})]
+
+
+def test_servir_sin_el_grupo_modelo(repo, monkeypatch, capsys):
+    import uvicorn
+
+    def sin_modelo(textos):
+        raise ImportError("No module named 'sentence_transformers'")
+
+    monkeypatch.setattr(embeddings, "embeber", sin_modelo)
+    monkeypatch.setattr(uvicorn, "run", lambda *_, **__: pytest.fail("levantó la API"))
+    assert main(["servir"]) == 1
+    assert "uv sync --group modelo" in capsys.readouterr().err

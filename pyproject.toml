@@ -1,17 +1,23 @@
 [project]
 name = "normativa-cmf-rag"
 version = "0.1.0"
-description = "Buscador de normativa pública de la CMF con respuestas de Claude que citan la norma y la página."
+description = "Buscador de normativa pública de la CMF con respuestas de DeepSeek que citan la norma y la página."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.13"
 dependencies = [
     "anthropic>=2.15",
+    "fastapi>=0.165.0",
     "psycopg[binary]>=3.3.9",
+    "uvicorn>=0.55.0",
 ]
 
 [dependency-groups]
-dev = ["pytest>=9.2", "ruff>=0.17"]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2",
+    "ruff>=0.17",
+]
 # bge-m3 en CPU. CI no lo instala; en local: uv sync --group modelo.
 modelo = ["sentence-transformers>=6.3"]
 
