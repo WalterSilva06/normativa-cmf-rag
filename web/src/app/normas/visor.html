@@ -1,5 +1,5 @@
 <section class="tarjeta visor" aria-labelledby="titulo-visor">
-  <p><a routerLink="/normas">Todas las normas</a></p>
+  <p class="volver"><a routerLink="/normas">Todas las normas</a></p>
   @if (error()) {
     <p class="estado error">{{ error() }}</p>
   } @else if (documentos() === null) {
@@ -12,12 +12,22 @@
     <p class="titulo-norma">{{ documento.titulo }}</p>
     <nav class="paginacion" aria-label="Páginas de la norma">
       @if (existe() && pagina() > 1) {
-        <a [routerLink]="['/normas', documento.id, pagina() - 1]">Anterior</a>
+        <a
+          class="anterior"
+          aria-keyshortcuts="ArrowLeft"
+          [routerLink]="['/normas', documento.id, pagina() - 1]"
+          >Anterior</a
+        >
       }
       @if (existe() && pagina() < documento.paginas) {
-        <a [routerLink]="['/normas', documento.id, pagina() + 1]">Siguiente</a>
+        <a
+          class="siguiente"
+          aria-keyshortcuts="ArrowRight"
+          [routerLink]="['/normas', documento.id, pagina() + 1]"
+          >Siguiente</a
+        >
       }
-      <a [href]="documento.url + '#page=' + pagina()" target="_blank" rel="noopener">
+      <a class="pdf" [href]="documento.url + '#page=' + pagina()" target="_blank" rel="noopener">
         Abrir el PDF oficial en esta página
       </a>
     </nav>
@@ -28,12 +38,18 @@
     } @else if (imagenFallida() === imagen()) {
       <p class="estado">La imagen de la página no está disponible.</p>
     } @else {
-      <img
-        class="pagina"
-        [src]="imagen()"
-        [alt]="'Página ' + pagina() + ' de ' + documento.tipo + ' ' + documento.numero + '/' + documento.anio"
-        (error)="imagenFallida.set(imagen())"
-      />
+      <!-- track por src: cada página entra con su fundido. -->
+      @for (src of [imagen()]; track src) {
+        <img
+          class="pagina"
+          [src]="src"
+          [alt]="'Página ' + pagina() + ' de ' + documento.tipo + ' ' + documento.numero + '/' + documento.anio"
+          (error)="imagenFallida.set(src)"
+        />
+      }
+    }
+    @if (siguiente(); as url) {
+      <img class="precarga" [src]="url" alt="" hidden />
     }
   } @else {
     <h2 id="titulo-visor">Norma no encontrada</h2>

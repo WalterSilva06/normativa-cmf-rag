@@ -1,17 +1,17 @@
 <section class="tarjeta" aria-labelledby="titulo-normas">
   <h2 id="titulo-normas">Normas cargadas</h2>
   <div class="filtros">
-    <label>
-      Tipo
-      <select #selector (change)="tipo.set(selector.value)">
-        <option value="">Todos</option>
-        @for (tipo of tipos; track tipo) {
-          <option [value]="tipo">{{ tipo }}</option>
-        }
-      </select>
-    </label>
-    <label>
-      Buscar
+    <div class="tipos" role="group" aria-labelledby="rotulo-tipo">
+      <span id="rotulo-tipo" class="rotulo">Tipo</span>
+      <button type="button" [attr.aria-pressed]="tipo() === ''" (click)="tipo.set('')">Todos</button>
+      @for (opcion of tipos; track opcion) {
+        <button type="button" [attr.aria-pressed]="tipo() === opcion" (click)="tipo.set(opcion)">
+          {{ opcion }}
+        </button>
+      }
+    </div>
+    <label class="buscar">
+      <span class="rotulo">Buscar</span>
       <input
         #campo
         type="search"
@@ -30,18 +30,18 @@
   } @else if (!filtradas().length) {
     <p class="estado">Ninguna norma coincide con el filtro.</p>
   } @else {
-    <p class="rotulo">{{ filtradas().length }} de {{ documentos()!.length }} normas</p>
-    <ul class="lista">
+    <p class="conteo">{{ filtradas().length }} de {{ documentos()!.length }} normas</p>
+    <ul class="lista lista-normas">
       @for (documento of filtradas(); track documento.id) {
         <li>
-          <a class="norma" [routerLink]="['/normas', documento.id, 1]">
-            {{ documento.tipo }} {{ documento.numero }}/{{ documento.anio }}
-          </a>
+          <a class="norma" [routerLink]="['/normas', documento.id, 1]"
+            ><span class="tipo">{{ documento.tipo }}</span>&ngsp;<span class="numero"
+              >{{ documento.numero }}/{{ documento.anio }}</span
+            ></a
+          >
           <span class="titulo-norma">{{ documento.titulo }}</span>
-          <span class="detalle">
-            {{ documento.paginas }} págs. ·
-            <a [href]="documento.url" target="_blank" rel="noopener">PDF oficial</a>
-          </span>
+          <span class="paginas">{{ documento.paginas }} págs.</span>
+          <a class="pdf" [href]="documento.url" target="_blank" rel="noopener">PDF oficial</a>
         </li>
       }
     </ul>

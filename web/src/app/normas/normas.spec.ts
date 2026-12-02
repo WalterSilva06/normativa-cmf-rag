@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { Api, Documento } from '../servicios/api';
 import Normas from './normas';
 import Visor from './visor';
@@ -33,10 +33,12 @@ describe('Normas', () => {
 
     campo.value = '';
     campo.dispatchEvent(new Event('input'));
-    const selector = elemento.querySelector('select')!;
-    selector.value = 'CIR';
-    selector.dispatchEvent(new Event('change'));
+    const cir = [...elemento.querySelectorAll<HTMLButtonElement>('.tipos button')].find(
+      (boton) => boton.textContent?.trim() === 'CIR',
+    )!;
+    cir.click();
     await vi.waitFor(() => expect(normas()).toEqual(['CIR 2000/2025']));
+    expect(cir.getAttribute('aria-pressed')).toBe('true');
   });
 });
 
@@ -56,6 +58,24 @@ describe('Visor', () => {
     expect(elemento.querySelector('img')?.getAttribute('src')).toBe('/paginas/7/2.png');
     const enlaces = [...elemento.querySelectorAll('.paginacion a')].map((a) => a.getAttribute('href'));
     expect(enlaces).toEqual(['/normas/7/1', '/normas/7/3', 'https://x/ncg.pdf#page=2']);
+  });
+
+  it('precarga la siguiente y pasa de página con las flechas sin modificadores', async () => {
+    const elemento = await montar('7', '2');
+    expect(elemento.querySelector('img.precarga')?.getAttribute('src')).toBe('/paginas/7/3.png');
+    const navegar = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+    expect(navegar.mock.calls).toEqual([[['/normas', 7, 3]], [['/normas', 7, 1]]]);
+  });
+
+  it('en la última página no precarga ni avanza', async () => {
+    const elemento = await montar('7', '3');
+    const navegar = vi.spyOn(TestBed.inject(Router), 'navigate');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    expect(elemento.querySelector('img.precarga')).toBeNull();
+    expect(navegar).not.toHaveBeenCalled();
   });
 
   it('avisa una página fuera de la norma y una norma que no existe', async () => {
