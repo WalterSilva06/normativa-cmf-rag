@@ -20,8 +20,10 @@ jobs:
           POSTGRES_DB: normativa
         ports:
           - 5432:5432
+        # pg_isready por TCP: por el socket da listo durante el arranque temporal de la imagen,
+        # antes de que Postgres escuche en el puerto.
         options: >-
-          --health-cmd "pg_isready -U normativa -d normativa"
+          --health-cmd "pg_isready -h 127.0.0.1 -U normativa -d normativa"
           --health-interval 2s
           --health-timeout 5s
           --health-retries 15
