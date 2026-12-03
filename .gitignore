@@ -25,7 +25,7 @@ web/.angular/
 # Editores, sistema operativo y herramientas locales
 .idea/
 .vscode/
-.claude/settings.local.json
+.claude/
 *.log
 .DS_Store
 Thumbs.db
