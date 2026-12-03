@@ -4,9 +4,13 @@ Buscador de normativa pública de la CMF (Comisión para el Mercado Financiero d
 
 > Herramienta de consulta, no asesoría legal. Verifica la vigencia en cmfchile.cl.
 
+![Una pregunta sobre servicios inherentes a una operación de crédito: la respuesta llega en streaming con sus citas, se elige la cita [2] y el panel muestra el texto citado de la NCG 484/2022 y la página del PDF.](docs/demo.gif)
+
+No hay demo en línea, porque cada pregunta gasta saldo de la API de DeepSeek. Las secciones siguientes explican cómo correrlo localmente.
+
 ## Estado
 
-En construcción. Están el corpus (30 normas de la CMF sobre bancos, cooperativas y emisores de tarjetas frente a sus clientes, descargadas y convertidas), la descarga con verificación de `sha256`, la conversión con pdf2md, la fragmentación por página y sección, la respuesta de DeepSeek en streaming con citas, Postgres con pgvector en Docker con el esquema y la indexación idempotente, la búsqueda híbrida (vectores y texto completo fusionados por RRF) con la evaluación de la recuperación y el umbral de sin fuente calibrado, la evaluación de las respuestas de DeepSeek (cita correcta, rechazo correcto y costo), la API con FastAPI y el front en Angular (`web/`): preguntar, explorador de normas, visor de páginas e historial.
+Funciona de punta a punta en local. Incluye el corpus (30 normas de la CMF sobre bancos, cooperativas y emisores de tarjetas frente a sus clientes, descargadas y convertidas), la descarga con verificación de `sha256`, la conversión con pdf2md, la fragmentación por página y sección, la respuesta de DeepSeek en streaming con citas, Postgres con pgvector en Docker con el esquema y la indexación idempotente, la búsqueda híbrida (vectores y texto completo fusionados por RRF) con la evaluación de la recuperación y el umbral de sin fuente calibrado, la evaluación de las respuestas de DeepSeek (cita correcta, rechazo correcto y costo), la API con FastAPI y el front en Angular (`web/`): preguntar, explorador de normas, visor de páginas e historial.
 
 ## Requisitos
 
