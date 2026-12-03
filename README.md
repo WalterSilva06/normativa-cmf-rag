@@ -8,6 +8,8 @@ Buscador de normativa pública de la CMF (Comisión para el Mercado Financiero d
 
 No hay demo en línea, porque cada pregunta gasta saldo de la API de DeepSeek. Las secciones siguientes explican cómo correrlo localmente.
 
+DeepSeek se eligió solo por precio: cada pregunta cuesta unos US$0,0014 (ver [Evaluación](#evaluación)). Para preguntas sobre documentos suelen preferirse modelos como Gemini, que este proyecto no probó.
+
 ## Estado
 
 Funciona de punta a punta en local. Incluye el corpus (30 normas de la CMF sobre bancos, cooperativas y emisores de tarjetas frente a sus clientes, descargadas y convertidas), la descarga con verificación de `sha256`, la conversión con pdf2md, la fragmentación por página y sección, la respuesta de DeepSeek en streaming con citas, Postgres con pgvector en Docker con el esquema y la indexación idempotente, la búsqueda híbrida (vectores y texto completo fusionados por RRF) con la evaluación de la recuperación y el umbral de sin fuente calibrado, la evaluación de las respuestas de DeepSeek (cita correcta, rechazo correcto y costo), la API con FastAPI y el front en Angular (`web/`): preguntar, explorador de normas, visor de páginas e historial.
